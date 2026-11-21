@@ -1493,14 +1493,17 @@ button {
 /* Panel flotante para ajustar el nivel del agua. */
 .ui-water-level-panel {
     position: fixed;
-    top: 122px;
-    left: 50%;
-    transform: translateX(-50%);
+    top: auto;
+    left: auto;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(66px + env(safe-area-inset-bottom));
+
     z-index: 24;
     display: grid;
     gap: 12px;
     width: min(300px, calc(100vw - 28px));
     padding: 14px;
+
     color: var(--ui-text);
     background: var(--ui-panel);
     border: 1px solid var(--ui-border);
@@ -1541,7 +1544,10 @@ button {
 
 @media (max-width: 700px) {
     .ui-water-level-panel {
-        top: 162px;
+        top: auto;
+        left: auto;
+        right: 7px;
+        bottom: calc(54px + env(safe-area-inset-bottom));
         width: min(280px, calc(100vw - 14px));
     }
 }
