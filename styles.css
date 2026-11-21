@@ -1489,3 +1489,59 @@ button {
     padding: 0 7px;
     font-size: 10px;
 }
+
+/* Panel flotante para ajustar el nivel del agua. */
+.ui-water-level-panel {
+    position: fixed;
+    top: 122px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 24;
+    display: grid;
+    gap: 12px;
+    width: min(300px, calc(100vw - 28px));
+    padding: 14px;
+    color: var(--ui-text);
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-border);
+    border-radius: 13px;
+    box-shadow: var(--ui-shadow);
+    pointer-events: auto;
+    backdrop-filter: blur(16px);
+}
+
+.ui-water-level-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ui-water-level-control {
+    display: grid;
+    gap: 8px;
+    color: var(--ui-muted);
+    font-size: 12px;
+}
+
+.ui-water-level-control input[type="range"] {
+    width: 100%;
+    accent-color: var(--ui-accent);
+}
+
+.ui-water-level-value {
+    color: var(--ui-text);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.ui-water-level-apply {
+    width: 100%;
+}
+
+@media (max-width: 700px) {
+    .ui-water-level-panel {
+        top: 162px;
+        width: min(280px, calc(100vw - 14px));
+    }
+}

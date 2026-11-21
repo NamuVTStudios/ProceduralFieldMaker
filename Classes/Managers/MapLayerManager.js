@@ -24,17 +24,158 @@ class MapLayerManager {
     this._setProjectMapData(mapData);
     this._initializeBaseLayer();
   }
+  setWaterLevel(ratio) {
+    const value = Number(ratio);
+
+    if (!Number.isFinite(value)) return false;
+
+    const waterLevel = Math.max(0.05, Math.min(0.95, value));
+
+    return this._withHistoryAction(
+        'Modificar nivel del agua',
+        () => this._applyWaterLevel(waterLevel)
+    );
+}
+
+_applyWaterLevel(ratio) {
+    if (!this.mapData) return false;
+
+    const is3D = Boolean(this.mapData.sizeX);
+    const is2DSide = !is3D &&
+        this.mapData.generation?.view !== 'top';
+
+    // El agua no se modifica en 2D desde arriba.
+    if (!is3D && !is2DSide) return false;
+
+    const waterLayer = this.layers.find(layer => layer.isWaterLayer);
+
+    if (!waterLayer) return false;
+
+    // Componemos el terreno sin incluir el agua.
+    const terrainLayers = this._getVisibleLayers()
+        .filter(layer => !layer.isWaterLayer);
+
+    const terrainBuffer = this._composeVisibleLayers(terrainLayers);
+
+    // Eliminamos el agua anterior.
+    waterLayer.buffer.fill(0);
+
+    if (is3D) {
+        this._fill3DWater(terrainBuffer, waterLayer.buffer, ratio);
+    } else {
+        this._fill2DWater(terrainBuffer, waterLayer.buffer, ratio);
+    }
+
+    waterLayer.revision = (waterLayer.revision || 0) + 1;
+
+    this.compose();
+
+    return true;
+}
+
+_fill2DWater(terrain, water, ratio) {
+    const width = this.mapData.width;
+    const height = this.mapData.height;
+
+    const waterLine = Math.floor(height * (1 - ratio));
+
+    for (let x = 0; x < width; x++) {
+        let surfaceY = height;
+
+        // Buscamos la primera celda sólida de la columna.
+        for (let y = 0; y < height; y++) {
+            const index = y * width + x;
+
+            if (terrain[index] !== 0) {
+                surfaceY = y;
+                break;
+            }
+        }
+
+        // El agua solo ocupa espacios libres.
+        for (let y = waterLine; y < surfaceY; y++) {
+            const index = y * width + x;
+
+            if (terrain[index] === 0) {
+                water[index] = 4;
+            }
+        }
+    }
+}
+
+_fill3DWater(terrain, water, ratio) {
+    const sizeX = this.mapData.sizeX;
+    const sizeY = this.mapData.sizeY;
+    const sizeZ = this.mapData.sizeZ;
+
+    const waterLevel = Math.floor(sizeY * ratio);
+
+    for (let z = 0; z < sizeZ; z++) {
+        for (let x = 0; x < sizeX; x++) {
+
+            let surfaceY = -1;
+
+            // Buscamos el vóxel sólido más alto.
+            for (let y = sizeY - 1; y >= 0; y--) {
+                const index = (y * sizeZ + z) * sizeX + x;
+
+                if (terrain[index] !== 0) {
+                    surfaceY = y;
+                    break;
+                }
+            }
+
+            // Llenamos únicamente el espacio sobre el terreno.
+            for (let y = surfaceY + 1; y < waterLevel; y++) {
+                const index = (y * sizeZ + z) * sizeX + x;
+
+                if (terrain[index] === 0) {
+                    water[index] = 4;
+                }
+            }
+        }
+    }
+}
 
   _setProjectMapData(mapData) {
     this.mapData = mapData;
     this._allocateIntermediateBuffers(this._getMapBuffer(mapData).length);
   }
 
-  _initializeBaseLayer() {
-    const base = this._createBaseLayer();
+_initializeBaseLayer() {
+    const source = this._getMapBuffer(this.mapData);
+    const baseBuffer = source.slice();
+
+    // El agua solo se separa en 3D y en 2D lateral.
+    const is3D = Boolean(this.mapData.sizeX);
+    const is2DSide = !is3D &&
+        this.mapData.generation?.view !== 'top';
+
+    const supportsWater = is3D || is2DSide;
+
+    if (supportsWater && baseBuffer.includes(4)) {
+        const waterBuffer = this._createEmptyLayerBuffer();
+
+        // Separamos el agua de la capa base.
+        for (let i = 0; i < baseBuffer.length; i++) {
+            if (baseBuffer[i] === 4) {
+                waterBuffer[i] = 4;
+                baseBuffer[i] = 0;
+            }
+        }
+
+        // El agua queda debajo del terreno.
+        const waterLayer = this._createLayer('Agua', waterBuffer);
+        waterLayer.materialId = 4;waterLayer.isWaterLayer = true;
+
+        this.layers.push(waterLayer);
+    }
+
+    const base = this._createLayer('Base', baseBuffer);
+
     this._registerBaseLayer(base);
     this._createWorkingMapData();
-  }
+}
 
   _createBaseLayer() {
     const source = this._getMapBuffer(this.mapData);
@@ -635,6 +776,7 @@ class MapLayerManager {
       filterName: layer.filterName,
       filterOptions: this._cloneHistoryValue(layer.filterOptions),
       masks: (layer.masks || []).map(mask => this._cloneMaskForHistory(mask)),
+      isWaterLayer: layer.isWaterLayer || false,
     };
   }
 

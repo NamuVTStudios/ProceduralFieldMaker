@@ -6,6 +6,9 @@ class App {
 
     _initializeApplication() {
         this.appManager = new AppManager();
+        //Temporal
+        window.appManager = this.appManager; 
+        
         this._initializeWorkspace();
         this._activateApplication();
     }

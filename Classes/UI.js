@@ -38,6 +38,7 @@ class UI {
         this._buildLayerPanel();
         this._buildExportPanel();
         this._buildCanvasSizePanel();
+        this._buildWaterLevelPanel();
         this._buildNavigationGuide();
         this._buildWorkspaceDocks();
     }
@@ -793,6 +794,138 @@ class UI {
         this.root.appendChild(this.canvasSizePanel);
     }
 
+    _buildWaterLevelPanel() {
+        this.waterLevelPanel = this._el(
+            'aside',
+            'ui-water-level-panel ui-hidden'
+        );
+
+        const header = this._el('div', 'ui-water-level-header');
+        header.appendChild(this._el('strong', '', 'Nivel del agua'));
+
+        this._appendActionButton(
+            header,
+            '×',
+            'ui-layer-close',
+            () => this.waterLevelPanel.classList.add('ui-hidden')
+        );
+
+        this.waterLevelPanel.appendChild(header);
+
+        const control = this._el('label', 'ui-water-level-control');
+        control.appendChild(
+            this._el('span', '', 'Altura del agua')
+        );
+
+        const row = this._el('div', 'ui-generation-range-row');
+
+        this.waterLevelSlider = this._el('input');
+        this.waterLevelSlider.type = 'range';
+        this.waterLevelSlider.min = '5';
+        this.waterLevelSlider.max = '95';
+        this.waterLevelSlider.step = '1';
+        this.waterLevelSlider.value = '65';
+        this.waterLevelSlider.setAttribute(
+            'aria-label',
+            'Nivel del agua'
+        );
+
+        this.waterLevelPanelValue = this._el(
+            'output',
+            'ui-water-level-value',
+            '65%'
+        );
+
+        this.waterLevelSlider.addEventListener('input', () => {
+            this.waterLevelPanelValue.textContent =
+                `${this.waterLevelSlider.value}%`;
+        });
+
+        row.appendChild(this.waterLevelSlider);
+        row.appendChild(this.waterLevelPanelValue);
+        control.appendChild(row);
+        this.waterLevelPanel.appendChild(control);
+
+        this.waterLevelStatus = this._el('p', 'ui-export-status');
+        this.waterLevelPanel.appendChild(this.waterLevelStatus);
+
+        this.waterLevelApplyButton = this._appendActionButton(
+            this.waterLevelPanel,
+            'Aplicar nivel',
+            'ui-action-button ui-primary-action ui-water-level-apply',
+            () => this._applyWaterLevelFromPanel()
+        );
+
+        this.root.appendChild(this.waterLevelPanel);
+    }
+
+    _refreshWaterLevelPanel() {
+    if (!this.waterLevelPanel) return;
+
+    const hasProject = this.appManager.hasProject();
+    const is3D = this.appManager.mode === '3d';
+    const is2DSide =
+        this.appManager.mode === '2d' &&
+        this.appManager.mapData?.generation?.view !== 'top';
+
+    const shouldShow = hasProject && (is3D || is2DSide);
+
+    this.waterLevelPanel.classList.toggle(
+        'ui-hidden',
+        !shouldShow
+    );
+
+    if (!shouldShow) return;
+
+    const ratio =
+        this.appManager.mapData?.generation?.waterLevelRatio ?? 0.65;
+
+    const percentage = Math.round(ratio * 100);
+
+    this.waterLevelSlider.value = String(
+        Math.max(5, Math.min(95, percentage))
+    );
+
+    this.waterLevelPanelValue.textContent =
+        `${this.waterLevelSlider.value}%`;
+
+    this.waterLevelStatus.textContent = '';
+}
+
+_applyWaterLevelFromPanel() {
+    const manager = this.appManager.mapLayerManager;
+
+    if (!manager || !this.appManager.hasProject()) return;
+
+    const ratio = Number(this.waterLevelSlider.value) / 100;
+
+    try {
+        const changed = manager.setWaterLevel(ratio);
+
+        if (!changed) {
+            this.waterLevelStatus.textContent =
+                'No se pudo modificar el nivel del agua.';
+            this.waterLevelStatus.classList.add('is-error');
+            return;
+        }
+
+        this.waterLevelStatus.classList.remove('is-error');
+        this.waterLevelStatus.textContent =
+            'Nivel del agua actualizado.';
+
+        this.refreshHistoryControls();
+        this.refreshLayerPanel();
+
+    } catch (error) {
+        console.error('Error al modificar el nivel del agua:', error);
+
+        this.waterLevelStatus.textContent =
+            error.message || 'Ocurrió un error al aplicar el nivel.';
+
+        this.waterLevelStatus.classList.add('is-error');
+    }
+}
+
     _buildWorkspaceDocks() {
         this._buildCanvasSizeDock();
         this._buildProjectActionsDock();
@@ -1531,6 +1664,7 @@ class UI {
     _refreshWorkspaceState() {
         this._refreshWorkspacePanels();
         this.refreshCameraModeUI();
+        this._refreshWaterLevelPanel();
     }
 
     _refreshWorkspacePanels() {
@@ -1550,8 +1684,10 @@ class UI {
         this.layerPanel.classList.toggle('ui-hidden', !isVisible || !this.layerPanelVisible);
         this.exportPanel.classList.toggle('ui-hidden', !isVisible || this.exportPanel.classList.contains('force-hidden'));
         this.canvasSizePanel.classList.toggle('ui-hidden', !isVisible || this.canvasSizePanel.classList.contains('force-hidden'));
+        this.waterLevelPanel.classList.toggle('ui-hidden', !isVisible);
         this.canvasSizeDock.classList.toggle('ui-hidden', !isVisible);
         this.projectActionsDock.classList.toggle('ui-hidden', !isVisible);
+        
     }
 
     _syncActiveViewport() {
