@@ -35,13 +35,14 @@ class UI {
     }
 
     _buildFloatingPanels() {
-        this._buildLayerPanel();
-        this._buildExportPanel();
-        this._buildCanvasSizePanel();
-        this._buildWaterLevelPanel();
-        this._buildNavigationGuide();
-        this._buildWorkspaceDocks();
-    }
+    this._buildLayerPanel();
+    this._buildExportPanel();
+    this._buildCanvasSizePanel();
+    this._buildWaterLevelPanel();
+    this._buildRegenerationPanel();
+    this._buildNavigationGuide();
+    this._buildWorkspaceDocks();
+}
 
     _bindResizeEvents() {
         window.addEventListener('resize', () => this._onResize());
@@ -943,26 +944,41 @@ _applyWaterLevelFromPanel() {
     }
 
     _buildProjectActionsDock() {
-        this.projectActionsDock = this._el('div', 'ui-project-actions-dock ui-hidden');
-        this.importInput = this._createProjectImportInput();
-        this.importButton = this._appendActionButton(
-            this.projectActionsDock,
-            '↑ Importar',
-            'ui-action-button ui-dock-button ui-import-toggle',
-            () => this.importInput.click(),
-        );
-        this.importButton.title = 'Importar un mapa JSON exportado previamente desde Procedural Field Maker.';
-        this.exportDockButton = this._appendActionButton(
-            this.projectActionsDock,
-            '↓ Exportar',
-            'ui-action-button ui-dock-button ui-export-toggle',
-            () => this.toggleExportPanel(),
-        );
-        this.importStatus = this._el('span', 'ui-import-status');
-        this.projectActionsDock.appendChild(this.importStatus);
-        this.root.appendChild(this.projectActionsDock);
-        this.root.appendChild(this.importInput);
-    }
+    this.projectActionsDock = this._el('div', 'ui-project-actions-dock ui-hidden');
+
+    this.importInput = this._createProjectImportInput();
+
+    this.importButton = this._appendActionButton(
+        this.projectActionsDock,
+        '↑ Importar',
+        'ui-action-button ui-dock-button ui-import-toggle',
+        () => this.importInput.click(),
+    );
+
+    this.importButton.title = 'Importar un mapa JSON exportado previamente desde Procedural Field Maker.';
+
+    this.exportDockButton = this._appendActionButton(
+        this.projectActionsDock,
+        '↓ Exportar',
+        'ui-action-button ui-dock-button ui-export-toggle',
+        () => this.toggleExportPanel(),
+    );
+
+    this.regenerationDockButton = this._appendActionButton(
+        this.projectActionsDock,
+        '↻ Regenerar',
+        'ui-action-button ui-dock-button ui-regeneration-toggle',
+        () => this.toggleRegenerationPanel(),
+    );
+
+    this.regenerationDockButton.title = 'Cambiar los parámetros y generar un terreno nuevo.';
+
+    this.importStatus = this._el('span', 'ui-import-status');
+    this.projectActionsDock.appendChild(this.importStatus);
+
+    this.root.appendChild(this.projectActionsDock);
+    this.root.appendChild(this.importInput);
+}
 
     _createProjectImportInput() {
         const input = this._el('input', 'ui-project-import-input');
@@ -998,9 +1014,10 @@ _applyWaterLevelFromPanel() {
     }
 
     _closeTransientPanels() {
-        this.exportPanel.classList.add('force-hidden', 'ui-hidden');
-        this.canvasSizePanel.classList.add('force-hidden', 'ui-hidden');
-    }
+    this.exportPanel.classList.add('force-hidden', 'ui-hidden');
+    this.canvasSizePanel.classList.add('force-hidden', 'ui-hidden');
+    this.regenerationPanel.classList.add('force-hidden', 'ui-hidden');
+}
 
     _setImportStatus(message, isError = false) {
         this.importStatus.textContent = message;
@@ -1035,6 +1052,7 @@ _applyWaterLevelFromPanel() {
         if (!isVisible) return;
         this.toggleExportPanel(false);
         this.toggleLayerPanel(false);
+        this.toggleRegenerationPanel(false);
         this.refreshCanvasSizePanel();
     }
 
@@ -1117,6 +1135,117 @@ _applyWaterLevelFromPanel() {
         this.root.appendChild(this.exportPanel);
     }
 
+    _buildRegenerationPanel() {
+    this.regenerationPanel = this._el(
+        'aside',
+        'ui-export-panel ui-regeneration-panel ui-hidden force-hidden'
+    );
+
+    this._buildRegenerationPanelHeader(this.regenerationPanel);
+    this._buildRegenerationPanelControls(this.regenerationPanel);
+
+    this.root.appendChild(this.regenerationPanel);
+}
+
+_buildRegenerationPanelHeader(panel) {
+    const header = this._el('div', 'ui-export-panel-header');
+
+    header.appendChild(
+        this._el('strong', '', 'Regenerar terreno')
+    );
+
+    this._appendActionButton(
+        header,
+        '×',
+        'ui-layer-close',
+        () => this.toggleRegenerationPanel(false)
+    );
+
+    panel.appendChild(header);
+}
+
+_buildRegenerationPanelControls(panel) {
+    this.regenerationSeedInput = this._createSeedInput();
+    this.regenerationVoronoiEnabled = this._createVoronoiToggle();
+    this.regenerationVoronoiCellSize = this._createVoronoiCellSizeInput();
+    this.regenerationVoronoiBlend = this._createVoronoiBlendInput();
+    this.regenerationWaterLevel = this._createWaterLevelInput();
+
+    panel.appendChild(this.regenerationSeedInput);
+    panel.appendChild(this._createGenerationHelp());
+
+    panel.appendChild(
+        this.regenerationVoronoiEnabled.parentElement
+    );
+
+    panel.appendChild(
+        this._createLabeledControl(
+            'Tamaño de celdas Voronoi',
+            this.regenerationVoronoiCellSize
+        )
+    );
+
+    panel.appendChild(
+        this._createLabeledControl(
+            'Influencia Voronoi',
+            this.regenerationVoronoiBlend
+        )
+    );
+
+    panel.appendChild(
+        this._createRegenerationWaterLevelControl()
+    );
+
+    panel.appendChild(
+        this._buildRegenerationMaterialSelection()
+    );
+
+    this.regenerationStatus = this._el(
+        'p',
+        'ui-export-status'
+    );
+
+    panel.appendChild(this.regenerationStatus);
+
+    this.regenerationApplyButton = this._appendActionButton(
+        panel,
+        'Regenerar mapa',
+        'ui-action-button ui-primary-action',
+        () => this._confirmRegeneration()
+    );
+}
+
+_createRegenerationWaterLevelControl() {
+    const wrapper = this._el(
+        'label',
+        'ui-generation-control ui-water-level-control'
+    );
+
+    wrapper.appendChild(
+        this._el('span', '', 'Nivel del agua · lateral y 3D')
+    );
+
+    const row = this._el('div', 'ui-generation-range-row');
+
+    this.regenerationWaterLevelValue = this._el(
+        'output',
+        'ui-generation-value',
+        '65%'
+    );
+
+    row.appendChild(this.regenerationWaterLevel);
+    row.appendChild(this.regenerationWaterLevelValue);
+
+    this.regenerationWaterLevel.addEventListener('input', () => {
+        this.regenerationWaterLevelValue.textContent =
+            `${Math.round(Number(this.regenerationWaterLevel.value) * 100)}%`;
+    });
+
+    wrapper.appendChild(row);
+
+    return wrapper;
+}
+
     _buildExportPanelHeader(panel) {
         const header = this._el('div', 'ui-export-panel-header');
         header.appendChild(this._el('strong', '', 'Exportar proyecto'));
@@ -1198,6 +1327,7 @@ _applyWaterLevelFromPanel() {
         if (!isVisible) return;
         this.toggleCanvasSizePanel(false);
         this.toggleLayerPanel(false);
+        this.toggleRegenerationPanel(false);
         this.refreshExportFormats();
     }
 
@@ -1687,6 +1817,8 @@ _applyWaterLevelFromPanel() {
         this.waterLevelPanel.classList.toggle('ui-hidden', !isVisible);
         this.canvasSizeDock.classList.toggle('ui-hidden', !isVisible);
         this.projectActionsDock.classList.toggle('ui-hidden', !isVisible);
+        this.regenerationPanel.classList.toggle('ui-hidden', !isVisible || this.regenerationPanel.classList.contains('force-hidden')
+);
         
     }
 
@@ -1746,4 +1878,154 @@ _applyWaterLevelFromPanel() {
         if (previousLayout === this._isMobile) return;
         this.appManager.emitLayoutChange(this._isMobile);
     }
+
+    _readRegenerationOptions() {
+    const seed = this.regenerationSeedInput.value.trim();
+
+    return {
+        view: this.appManager.mapData?.generation?.view ?? null,
+        ...(seed ? { seed } : {}),
+        materialIds: this._getRegenerationMaterialIds(),
+        voronoi: this.regenerationVoronoiEnabled.checked,
+        voronoiCellSize:
+            Number(this.regenerationVoronoiCellSize.value) || 16,
+        voronoiBlend:
+            Number(this.regenerationVoronoiBlend.value),
+        waterLevelRatio:
+            Number(this.regenerationWaterLevel.value),
+    };
+}
+
+_validateRegenerationOptions(options) {
+    if (options.materialIds.length > 0) {
+        this.regenerationStatus.textContent = '';
+        this.regenerationStatus.classList.remove('is-error');
+        return true;
+    }
+
+    this.regenerationStatus.textContent =
+        'Seleccioná al menos un material para generar el terreno.';
+
+    this.regenerationStatus.classList.add('is-error');
+
+    return false;
+}
+
+toggleRegenerationPanel(forceState) {
+    const isVisible = forceState ??
+        this.regenerationPanel.classList.contains('ui-hidden');
+
+    this.regenerationPanel.classList.toggle(
+        'force-hidden',
+        !isVisible
+    );
+
+    this.regenerationPanel.classList.toggle(
+        'ui-hidden',
+        !isVisible
+    );
+
+    if (!isVisible) return;
+
+    this.toggleExportPanel(false);
+    this.toggleCanvasSizePanel(false);
+    this.toggleLayerPanel(false);
+
+    this.navigationGuide.classList.add('ui-hidden');
+}
+
+_confirmRegeneration() {
+    if (!this.appManager.hasProject()) {
+        this.regenerationStatus.textContent =
+            'No hay ningún proyecto abierto.';
+
+        return;
+    }
+
+    const options = this._readRegenerationOptions();
+
+    if (!this._validateRegenerationOptions(options)) return;
+
+    const confirmed = window.confirm(
+        '¿Regenerar el terreno?\n\n' +
+        'Se reemplazará completamente el mapa actual. ' +
+        'Se perderán las modificaciones manuales, las capas adicionales ' +
+        'y los cambios realizados.\n\n' +
+        'Las dimensiones actuales se conservarán.'
+    );
+
+    if (!confirmed) return;
+
+    this._executeRegeneration(options);
+}
+
+_executeRegeneration(options) {
+    this.regenerationApplyButton.disabled = true;
+    this.regenerationApplyButton.textContent = 'Regenerando…';
+
+    try {
+        this.appManager.regenerateProject(options);
+
+        this.toggleRegenerationPanel(false);
+        this.showWorkspace();
+
+    } catch (error) {
+        console.error('Error al regenerar el terreno:', error);
+
+        this.regenerationStatus.textContent =
+            error.message || 'No se pudo regenerar el terreno.';
+
+        this.regenerationStatus.classList.add('is-error');
+
+    } finally {
+        this.regenerationApplyButton.disabled = false;
+        this.regenerationApplyButton.textContent = 'Regenerar mapa';
+    }
+}
+
+_buildRegenerationMaterialSelection() {
+    this.regenerationMaterialInputs = new Map();
+
+    const container = this._el(
+        'div',
+        'ui-generation-materials'
+    );
+
+    container.appendChild(
+        this._el('strong', '', 'Materiales a generar')
+    );
+
+    const materials = createDefaultMaterials();
+
+    for (const material of materials) {
+        const label = this._el('label', 'ui-material-option');
+        const checkbox = this._el('input');
+
+        checkbox.type = 'checkbox';
+        checkbox.value = material.id;
+        checkbox.checked = true;
+
+        label.appendChild(checkbox);
+        label.appendChild(
+            this._el('span', '', material.name)
+        );
+
+        container.appendChild(label);
+
+        this.regenerationMaterialInputs.set(
+            material.id,
+            checkbox
+        );
+    }
+
+    return container;
+}
+
+_getRegenerationMaterialIds() {
+    return Array.from(this.regenerationMaterialInputs.entries())
+        .filter(([materialId, checkbox]) => checkbox.checked)
+        .map(([materialId]) => Number(materialId));
+}
+
+
 }

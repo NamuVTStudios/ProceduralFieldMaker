@@ -256,6 +256,43 @@ exportProject(format, filename = null) {
         this._assertSupportedMode(mode);
         this._replaceProject(mode, options);
     }
+    /**
+ * Regenera el proyecto actual conservando sus dimensiones.
+ * Reemplaza completamente los datos y las capas anteriores.
+ */
+regenerateProject(options = {}) {
+    if (!this.hasProject()) {
+        throw new Error('No hay ningún proyecto abierto para regenerar.');
+    }
+
+    const mode = this.mode;
+    const dimensions = this._getCurrentProjectDimensions(mode);
+
+    this._assertSupportedMode(mode);
+
+    this._replaceProject(mode, {
+        ...dimensions,
+        ...options,
+    });
+}
+
+/** Obtiene las dimensiones actuales del proyecto. */
+_getCurrentProjectDimensions(mode) {
+    if (mode === '2d') {
+        return {
+            width: this.mapData.width,
+            height: this.mapData.height,
+            cellSize: this.mapData.cellSize,
+        };
+    }
+
+    return {
+        sizeX: this.mapData.sizeX,
+        sizeY: this.mapData.sizeY,
+        sizeZ: this.mapData.sizeZ,
+        chunkSize: this.mapData.chunkSize,
+    };
+}
 
 
     _assertSupportedMode(mode) {
@@ -291,9 +328,15 @@ exportProject(format, filename = null) {
     }
 
     _createProjectConfig(settings, options = {}) {
-        const seed = options.seed === undefined ? createRandomSeed() : String(options.seed);
-        return { ...settings, seed, materials: createDefaultMaterials() };
-    }
+    const seed = options.seed === undefined ? createRandomSeed() : String(options.seed);
+
+    return {
+        ...settings,
+        ...options,
+        seed,
+        materials: createDefaultMaterials(),
+    };
+}
 
     _createMapData(mode, config) {
         return mode === '2d' ? createMapData2D(config) : createMapData3D(config);
