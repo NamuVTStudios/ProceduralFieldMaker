@@ -28,6 +28,7 @@ function _getMaterialDefaults(data) {
   };
 }
 
+
 /** Catálogo de materiales por defecto. */
 function createDefaultMaterials() {
   return [
@@ -35,8 +36,12 @@ function createDefaultMaterials() {
     createMaterial({ id: 2, name: 'Tierra', hardness: 3, color: '#8b5a2b' }),
     createMaterial({ id: 3, name: 'Roca', hardness: 6, color: '#7f8c8d' }),
     createMaterial({ id: 4, name: 'Agua', hardness: 0, color: '#3a7bd5', textureId: 'water_tex' }),
+    createMaterial({ id: 5, name: 'Césped', hardness: 2, color: '#4c9a45' }),
+    createMaterial({ id: 6, name: 'Nieve', hardness: 1, color: '#f0f5fa' }),
+    createMaterial({ id: 7, name: 'Piedra profunda', hardness: 8, color: '#45464a' }),
   ];
 }
+
 
 /** Crea una estructura MapData2D vacía (llena de aire). */
 function createMapData2D(config) {

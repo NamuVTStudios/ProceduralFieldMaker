@@ -50,17 +50,25 @@ class ProceduralMapGenerator {
         }
     }
 
-    static _buildMaterialPalette(ids) {
-        const terrainIds = ids.filter(id => id !== 4);
-        const roleIds = terrainIds.length ? terrainIds : ids;
-        return {
-            selectedIds: ids.slice(),
-            sand: this._resolvePaletteRole(roleIds, 1, 0),
-            earth: this._resolvePaletteRole(roleIds, 2, Math.floor((roleIds.length - 1) / 2)),
-            rock: this._resolvePaletteRole(roleIds, 3, roleIds.length - 1),
-            water: ids.includes(4) ? 4 : null,
-        };
-    }
+   
+static _buildMaterialPalette(ids) {
+    const terrainIds = ids.filter(id => id !== 4);
+    const roleIds = terrainIds.length ? terrainIds : ids;
+
+    return {
+        selectedIds: ids.slice(),
+
+        sand: this._resolvePaletteRole(roleIds, 1, 0),
+        earth: this._resolvePaletteRole(roleIds, 2, Math.floor((roleIds.length - 1) / 2)),
+        rock: this._resolvePaletteRole(roleIds, 3, roleIds.length - 1),
+
+        water: ids.includes(4) ? 4 : null,
+
+        grass: ids.includes(5) ? 5 : null,
+        snow: ids.includes(6) ? 6 : null,
+        deepRock: ids.includes(7) ? 7 : null,
+    };
+}
 
     static _resolvePaletteRole(ids, preferredId, fallbackIndex) {
         if (ids.includes(preferredId)) return preferredId;
@@ -153,50 +161,152 @@ class ProceduralMapGenerator {
         return 0.5 * (1 - blend) + regionValue * blend;
     }
 
-    static _getSurfaceMaterial(isLowland, regionValue, palette) {
+  
+static _getSurfaceMaterial(isLowland, regionValue, palette, surfaceNoiseValue = regionValue) {
+    const hasNewSurfaceMaterials =
+        palette.grass !== null || palette.snow !== null;
+
+    // Comportamiento original.
+    if (!hasNewSurfaceMaterials) {
         if (isLowland || regionValue < 0.49) return palette.sand;
         if (regionValue > 0.56) return palette.rock;
         return palette.earth;
     }
 
+    // Materiales superficiales disponibles.
+    const surfaceMaterials = [
+        ...new Set([
+            palette.sand,
+            palette.earth,
+            palette.grass,
+            palette.snow,
+            palette.rock
+        ].filter(id => id !== null && id !== undefined))
+    ];
+
+    const value = Math.max(
+        0,
+        Math.min(0.999999, surfaceNoiseValue)
+    );
+
+    const index = Math.floor(value * surfaceMaterials.length);
+
+    return surfaceMaterials[index] ?? palette.sand;
+}
+
+
     /**
      * Selecciona un material según el ruido.
      */
-    static _getTopDownMaterial(value, palette) {
+   
+static _getTopDownMaterial(value, palette) {
+    const hasNewMaterials =
+        palette.selectedIds.some(id => id === 5 || id === 6 || id === 7);
+
+    // Conservamos la distribución original.
+    if (!hasNewMaterials) {
         if (value < 0.30 && palette.water !== null) return palette.water;
         if (value < 0.42) return palette.sand;
         if (value < 0.78) return palette.earth;
         return palette.rock;
     }
 
+    // Si hay materiales nuevos, distribuimos los materiales seleccionados.
+    if (palette.water !== null && value < 0.30) {
+        return palette.water;
+    }
+
+    const terrainIds = palette.selectedIds.filter(id => id !== 4);
+
+    if (terrainIds.length === 0) {
+        return palette.water ?? palette.sand;
+    }
+
+    const terrainValue = palette.water !== null
+        ? (value - 0.30) / 0.70
+        : value;
+
+    const normalized = Math.max(0, Math.min(0.999999, terrainValue));
+    const index = Math.floor(normalized * terrainIds.length);
+
+    return terrainIds[index];
+}
+
+
     /**
      * Genera un terreno visto lateralmente.
      */
-    static _generateSide(mapData, noise, options) {
-        const frequency = options.frequency ?? 0.035;
-        const surfaceYs = new Int32Array(mapData.width);
-        const voronoi = this._createOptionalVoronoi(mapData, options);
-        const blend = this._getVoronoiBlend(options);
-        const cellSize = this._getVoronoiCellSize(options);
-        const waterLine = Math.floor(mapData.height * (1 - this._getWaterLevelRatio(options, '2d')));
+   
+static _generateSide(mapData, noise, options) {
+    const frequency = options.frequency ?? 0.035;
+    const surfaceYs = new Int32Array(mapData.width);
+    const surfaceValues = new Float32Array(mapData.width);
 
-        for (let x = 0; x < mapData.width; x++) {
-            const value = noise.fbm2D(x * frequency, 0.25);
-            const surfaceY = this._getSurfaceY(value, mapData.height);
-            const region = this._getVoronoiSurfaceValue(voronoi, x, 0, cellSize, blend);
+    const voronoi = this._createOptionalVoronoi(mapData, options);
+    const blend = this._getVoronoiBlend(options);
+    const cellSize = this._getVoronoiCellSize(options);
 
-            surfaceYs[x] = surfaceY;
-            this._fillTerrainColumn(mapData, x, surfaceY, region, Boolean(voronoi), options.materialPalette, waterLine);
-        }
+    const waterLine = Math.floor(
+        mapData.height * (1 - this._getWaterLevelRatio(options, '2d'))
+    );
 
-        if (options.caves !== false) {
-            this._carveSideCaves(
-                mapData,
-                surfaceYs,
-                options.caveOptions ?? {}
-            );
-        }
+    let minNoise = Infinity;
+    let maxNoise = -Infinity;
+
+    // Primera pasada: obtener los valores reales del ruido.
+    for (let x = 0; x < mapData.width; x++) {
+        const value = noise.fbm2D(x * frequency + 13.7, 7.31);
+
+        surfaceValues[x] = value;
+        minNoise = Math.min(minNoise, value);
+        maxNoise = Math.max(maxNoise, value);
     }
+
+    // Segunda pasada: asignar los materiales.
+    for (let x = 0; x < mapData.width; x++) {
+        const heightNoise = noise.fbm2D(x * frequency, 0.25);
+        const surfaceY = this._getSurfaceY(heightNoise, mapData.height);
+
+        const region = this._getVoronoiSurfaceValue(
+            voronoi, x, 0, cellSize, blend
+        );
+
+        const surfaceNoise = this._normalizeNoiseRange(
+            surfaceValues[x],
+            minNoise,
+            maxNoise
+        );
+
+        const voronoiValue = this._sampleVoronoi(
+            voronoi, x, 0, cellSize
+        );
+
+        const surfaceDistribution = voronoi
+            ? surfaceNoise * (1 - blend) + voronoiValue * blend
+            : surfaceNoise;
+
+        surfaceYs[x] = surfaceY;
+
+        this._fillTerrainColumn(
+            mapData,
+            x,
+            surfaceY,
+            region,
+            Boolean(voronoi),
+            options.materialPalette,
+            waterLine,
+            surfaceDistribution
+        );
+    }
+
+    if (options.caves !== false) {
+        this._carveSideCaves(
+            mapData,
+            surfaceYs,
+            options.caveOptions ?? {}
+        );
+    }
+}
 
     /**
      * Calcula la altura de la superficie.
@@ -208,16 +318,50 @@ class ProceduralMapGenerator {
         return Math.floor(mapHeight * heightRatio);
     }
 
+
+
     /**
      * Rellena una columna con diferentes materiales.
      */
-    static _fillTerrainColumn(mapData, x, surfaceY, regionValue = 0.5, useVoronoi = false, palette, waterLine) {
-        const surfaceMaterial = useVoronoi
-            ? this._getSurfaceMaterial(false, regionValue, palette)
-            : palette.sand;
-        this._fillTerrainDepth(mapData, x, surfaceY, surfaceMaterial, palette);
-        this._fillSideWater(mapData, x, surfaceY, waterLine, palette);
-    }
+    
+static _fillTerrainColumn(
+    mapData,
+    x,
+    surfaceY,
+    regionValue = 0.5,
+    useVoronoi = false,
+    palette,
+    waterLine,
+    surfaceDistributionValue = regionValue
+) {
+    const hasNewSurfaceMaterials =
+        palette.grass !== null || palette.snow !== null;
+
+    const surfaceMaterial = (useVoronoi || hasNewSurfaceMaterials)
+        ? this._getSurfaceMaterial(
+            false,
+            regionValue,
+            palette,
+            surfaceDistributionValue
+        )
+        : palette.sand;
+
+    this._fillTerrainDepth(
+        mapData,
+        x,
+        surfaceY,
+        surfaceMaterial,
+        palette
+    );
+
+    this._fillSideWater(
+        mapData,
+        x,
+        surfaceY,
+        waterLine,
+        palette
+    );
+}
 
     static _fillSideWater(mapData, x, surfaceY, waterLine, palette) {
         if (palette.water === null || surfaceY <= waterLine) return;
@@ -238,11 +382,32 @@ class ProceduralMapGenerator {
         }
     }
 
-    static _getDepthMaterial(depth, surfaceMaterial, mapHeight, palette) {
-        if (depth < 2) return surfaceMaterial;
-        if (depth < mapHeight * 0.15) return palette.earth;
-        return palette.rock;
+
+static _getDepthMaterial(
+    depth,
+    surfaceMaterial,
+    mapHeight,
+    palette,
+    earthDepth = mapHeight * 0.15,
+    surfaceThickness = 2
+) {
+    if (depth < surfaceThickness) {
+        return surfaceMaterial;
     }
+
+    if (depth < earthDepth) {
+        return palette.earth;
+    }
+
+    if (
+        palette.deepRock !== null &&
+        depth >= mapHeight * 0.50
+    ) {
+        return palette.deepRock;
+    }
+
+    return palette.rock;
+}
 
     /**
      * Genera y aplica las cavernas.
@@ -274,6 +439,15 @@ class ProceduralMapGenerator {
         return Math.max(0, Math.min(1, (value + 1) / 2));
     }
 
+    static _normalizeNoiseRange(value, min, max) {
+    if (max <= min) return 0.5;
+
+    return Math.max(
+        0,
+        Math.min(0.999999, (value - min) / (max - min))
+    );
+}
+
 
     /**
      * Genera un terreno procedural tridimensional.
@@ -299,7 +473,7 @@ class ProceduralMapGenerator {
 
         // Convertimos el mapa de alturas en un volumen sólido.
         applyHeightmapToMapData3D(mapData, heightmap, 3);
-        this._apply3DMaterials(mapData, heightmap, options);
+        this._apply3DMaterials(mapData, heightmap, options, noise);
         this._generateOptionalCaves(mapData, noise, heightmap, options);
         return mapData;
     }
@@ -358,75 +532,143 @@ class ProceduralMapGenerator {
     /**
      * Distribuye los materiales y genera las zonas de agua.
      */
-    static _apply3DMaterials(mapData, heightmap, options) {
-        const palette = options.materialPalette;
-        const voronoi = this._createOptionalVoronoi(mapData, options);
-        const voronoiBlend = this._getVoronoiBlend(options);
-        const voronoiCellSize = this._getVoronoiCellSize(options);
-        const waterLevel = palette.water === null ? 0 : Math.max(
-            0,
-            Math.min(
-                mapData.sizeY,
-                Math.floor(
-                    mapData.sizeY * this._getWaterLevelRatio(options, '3d')
-                )
+   
+static _apply3DMaterials(mapData, heightmap, options, noise) {
+    const palette = options.materialPalette;
+    const voronoi = this._createOptionalVoronoi(mapData, options);
+    const voronoiBlend = this._getVoronoiBlend(options);
+    const voronoiCellSize = this._getVoronoiCellSize(options);
+    const frequency = options.frequency ?? 0.045;
+
+    const waterLevel = palette.water === null ? 0 : Math.max(
+        0,
+        Math.min(
+            mapData.sizeY,
+            Math.floor(
+                mapData.sizeY * this._getWaterLevelRatio(options, '3d')
             )
-        );
+        )
+    );
 
-        for (let z = 0; z < mapData.sizeZ; z++) {
-            for (let x = 0; x < mapData.sizeX; x++) {
-                const index = z * mapData.sizeX + x;
-                const columnHeight = heightmap[index];
+    const surfaceValues = new Float32Array(
+        mapData.sizeX * mapData.sizeZ
+    );
 
-                this._apply3DColumnMaterials(
-                    mapData,
-                    x,
-                    z,
-                    columnHeight,
-                    waterLevel,
-                    this._getVoronoiSurfaceValue(voronoi, x, z, voronoiCellSize, voronoiBlend),
-                    palette
-                );
-            }
+    let minNoise = Infinity;
+    let maxNoise = -Infinity;
+
+    // Primera pasada: obtener el rango real del ruido.
+    for (let z = 0; z < mapData.sizeZ; z++) {
+        for (let x = 0; x < mapData.sizeX; x++) {
+            const index = z * mapData.sizeX + x;
+
+            const value = noise.fbm2D(
+                x * frequency + 13.7,
+                z * frequency + 7.31
+            );
+
+            surfaceValues[index] = value;
+            minNoise = Math.min(minNoise, value);
+            maxNoise = Math.max(maxNoise, value);
         }
     }
+
+    // Segunda pasada: asignar materiales.
+    for (let z = 0; z < mapData.sizeZ; z++) {
+        for (let x = 0; x < mapData.sizeX; x++) {
+            const index = z * mapData.sizeX + x;
+            const columnHeight = heightmap[index];
+
+            const voronoiSurfaceValue = this._getVoronoiSurfaceValue(
+                voronoi,
+                x,
+                z,
+                voronoiCellSize,
+                voronoiBlend
+            );
+
+            const surfaceNoise = this._normalizeNoiseRange(
+                surfaceValues[index],
+                minNoise,
+                maxNoise
+            );
+
+            const voronoiValue = this._sampleVoronoi(
+                voronoi,
+                x,
+                z,
+                voronoiCellSize
+            );
+
+            const surfaceDistributionValue = voronoi
+                ? surfaceNoise * (1 - voronoiBlend) +
+                  voronoiValue * voronoiBlend
+                : surfaceNoise;
+
+            this._apply3DColumnMaterials(
+                mapData,
+                x,
+                z,
+                columnHeight,
+                waterLevel,
+                voronoiSurfaceValue,
+                palette,
+                surfaceDistributionValue
+            );
+        }
+    }
+}
 
     /**
      * Asigna los materiales de una columna individual.
      */
-    static _apply3DColumnMaterials(
-        mapData,
-        x,
-        z,
-        columnHeight,
-        waterLevel,
-        voronoiSurfaceValue = 0.5,
-        palette
-    ) {
-        const surfaceY = columnHeight - 1;
-        const isLowland = columnHeight <= waterLevel + 2;
+  
+static _apply3DColumnMaterials(
+    mapData,
+    x,
+    z,
+    columnHeight,
+    waterLevel,
+    voronoiSurfaceValue = 0.5,
+    palette,
+    surfaceDistributionValue = voronoiSurfaceValue
+) {
+    const surfaceY = columnHeight - 1;
+    const isLowland = columnHeight <= waterLevel + 2;
 
-        for (let y = 0; y < columnHeight; y++) {
-            const depth = surfaceY - y;
+    const surfaceMaterial = this._getSurfaceMaterial(
+        isLowland,
+        voronoiSurfaceValue,
+        palette,
+        surfaceDistributionValue
+    );
 
-            let materialId = palette.rock;
+    for (let y = 0; y < columnHeight; y++) {
+        const depth = surfaceY - y;
 
-            if (depth < 4) {
-                materialId = palette.earth;
-            }
+        const materialId = this._getDepthMaterial(
+            depth,
+            surfaceMaterial,
+            mapData.sizeY,
+            palette,
+            4,
+            1
+        );
 
-            if (depth === 0) {
-                materialId = this._getSurfaceMaterial(isLowland, voronoiSurfaceValue, palette);
-            }
-
-            setVoxel3D(mapData, x, y, z, materialId);
-        }
-
-        // Rellenamos con agua las zonas por debajo del nivel del agua.
-        for (let y = columnHeight; y < waterLevel; y++) {
-            setVoxel3D(mapData, x, y, z, palette.water);
-        }
+        setVoxel3D(
+            mapData,
+            x,
+            y,
+            z,
+            materialId
+        );
     }
+
+    // Rellenamos con agua las zonas por debajo del nivel del agua.
+    for (let y = columnHeight; y < waterLevel; y++) {
+        setVoxel3D(mapData, x, y, z, palette.water);
+    }
+}
 
     /**
      * Genera cavernas tridimensionales dentro del terreno.
