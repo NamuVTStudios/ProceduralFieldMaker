@@ -14,10 +14,11 @@ class ProceduralMapGenerator {
             throw new TypeError("MapData2D inválido.");
         }
 
+        const view = options.view ?? 'side';
+        options = { ...options, preset: this._normalizePreset(options.preset, '2d', view) };
         const palette = this._createMaterialPalette(mapData, options);
         options = this._attachGenerationPalette(options, palette);
         mapData.generation = this._createGenerationMetadata(options, palette, '2d', mapData.seed);
-        const view = options.view ?? "side";
         const noise = new NoiseGenerator(mapData.seed);
 
         if (view === "top") {
@@ -37,16 +38,35 @@ class ProceduralMapGenerator {
         return this._buildMaterialPalette(selectedIds);
     }
 
+    static getRecommendedMaterialIds(preset = 'continent') {
+        const palettes = {
+            continent: [1, 2, 3, 4, 5],
+            mountains: [2, 3, 5, 6, 7],
+            islands: [1, 2, 3, 4, 5],
+            archipelago: [1, 2, 3, 4, 5],
+            desert: [1, 2, 3, 7],
+            snowy: [2, 3, 5, 6, 7],
+            caverns: [2, 3, 7],
+        };
+        return (palettes[preset] || palettes.continent).slice();
+    }
+
     static _getSelectedMaterialIds(mapData, options) {
         const availableIds = (mapData.materials || []).map(material => material.id);
-        if (!Array.isArray(options.materialIds)) return availableIds;
-        const requestedIds = new Set(options.materialIds.map(Number));
-        return availableIds.filter(id => requestedIds.has(id));
+        const requestedIds = Array.isArray(options.materialIds)
+            ? options.materialIds
+            : this.getRecommendedMaterialIds(options.preset);
+        const selectedIds = new Set(requestedIds.map(Number));
+        return availableIds.filter(id => selectedIds.has(id));
     }
 
     static _validateMaterialSelection(options, selectedIds) {
-        if (Array.isArray(options.materialIds) && selectedIds.length === 0) {
+        if (!Array.isArray(options.materialIds)) return;
+        if (selectedIds.length === 0) {
             throw new Error('Seleccioná al menos un material para generar el terreno.');
+        }
+        if (!selectedIds.some(materialId => materialId !== 4)) {
+            throw new Error('Seleccioná al menos un material sólido además del agua.');
         }
     }
 
@@ -66,7 +86,7 @@ static _buildMaterialPalette(ids) {
 
         grass: ids.includes(5) ? 5 : null,
         snow: ids.includes(6) ? 6 : null,
-        deepRock: ids.includes(7) ? 7 : null,
+        darkRock: ids.includes(7) ? 7 : null,
     };
 }
 
@@ -89,7 +109,8 @@ static _buildMaterialPalette(ids) {
             voronoiCellSize: this._getVoronoiCellSize(options),
             voronoiBlend: this._getVoronoiBlend(options),
             waterLevelRatio: this._getWaterLevelRatio(options, mode),
-            caves: options.caves !== false,
+            caves: options.caves === true || options.preset === 'caverns',
+            preset: options.preset || 'continent',
         };
     }
 
@@ -99,34 +120,145 @@ static _buildMaterialPalette(ids) {
         return Math.max(0.05, Math.min(0.95, Number.isFinite(value) ? value : defaultValue));
     }
 
+    static _normalizePreset(preset, mode, view) {
+        const value = String(preset || 'continent').toLowerCase();
+        const supported = new Set(['continent', 'mountains', 'islands', 'archipelago', 'desert', 'snowy', 'caverns']);
+        if (!supported.has(value)) return 'continent';
+        if (['islands', 'archipelago'].includes(value) && mode === '2d' && view !== 'top') {
+            throw new Error('Los presets de islas están disponibles en 2D superior y 3D.');
+        }
+        return value;
+    }
+
+    static _createPresetContext(mapData, options = {}, is3D = false) {
+        const width = is3D ? mapData.sizeX : mapData.width;
+        const depth = is3D ? mapData.sizeZ : mapData.height;
+        const preset = options.preset || 'continent';
+        return {
+            preset,
+            width,
+            depth,
+            islandCenters: this._createIslandCenters(width, depth, mapData.seedHash, preset),
+            waterEnabled: options.materialPalette?.water !== null && options.materialPalette?.water !== undefined,
+        };
+    }
+
+    static _createIslandCenters(width, depth, seedHash, preset) {
+        if (!['islands', 'archipelago'].includes(preset)) return [];
+        const random = this._createPresetRandom(seedHash, preset);
+        const count = preset === 'islands' ? 5 : 13;
+        const centers = [];
+        const orbitX = width * (preset === 'islands' ? 0.22 : 0.34);
+        const orbitZ = depth * (preset === 'islands' ? 0.20 : 0.30);
+        const radiusX = width * (preset === 'islands' ? 0.155 : 0.075);
+        const radiusZ = depth * (preset === 'islands' ? 0.19 : 0.11);
+        for (let index = 0; index < count; index++) {
+            centers.push(this._createIslandCenter(index, count, width, depth, orbitX, orbitZ, radiusX, radiusZ, random));
+        }
+        return centers;
+    }
+
+    static _createIslandCenter(index, count, width, depth, orbitX, orbitZ, radiusX, radiusZ, random) {
+        const angle = (Math.PI * 2 * index / count) + (random() - 0.5) * 0.38;
+        const centerX = width * 0.5 + Math.cos(angle) * orbitX * (0.72 + random() * 0.55);
+        const centerZ = depth * 0.5 + Math.sin(angle) * orbitZ * (0.72 + random() * 0.55);
+        return {
+            x: Math.max(radiusX, Math.min(width - radiusX, centerX)),
+            z: Math.max(radiusZ, Math.min(depth - radiusZ, centerZ)),
+            radiusX: radiusX * (0.78 + random() * 0.46),
+            radiusZ: radiusZ * (0.78 + random() * 0.46),
+        };
+    }
+
+    static _createPresetRandom(seedHash, preset) {
+        let state = (Number(seedHash) ^ (preset === 'archipelago' ? 0x6a09e667 : 0xbb67ae85)) >>> 0;
+        return () => {
+            state = (state + 0x6D2B79F5) >>> 0;
+            let value = state;
+            value = Math.imul(value ^ (value >>> 15), value | 1);
+            value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+            return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+
+    static _sampleIslandLandness(x, z, context, noise, frequency) {
+        let best = -Infinity;
+        for (const center of context.islandCenters) {
+            const dx = (x - center.x) / center.radiusX;
+            const dz = (z - center.z) / center.radiusZ;
+            best = Math.max(best, 1 - Math.sqrt(dx * dx + dz * dz));
+        }
+        const coastline = noise.fbm2D(x * frequency * 2.7 + 19.3, z * frequency * 2.7 - 11.7) * 0.13;
+        return best + coastline;
+    }
+
+    static _getPresetElevation(noise, x, z, frequency, preset) {
+        const base = this._normalizeNoise(noise.fbm2D(x * frequency, z * frequency));
+        if (preset === 'mountains' || preset === 'snowy') {
+            const ridge = 1 - Math.abs(noise.perlin2D(x * frequency * 1.9 + 8.4, z * frequency * 1.9 - 3.1));
+            return Math.max(0, Math.min(1, base * 0.42 + ridge * 0.58));
+        }
+        if (preset === 'desert') {
+            const dune = this._normalizeNoise(noise.perlin2D(x * frequency * 0.65, z * frequency * 0.42));
+            return base * 0.35 + dune * 0.65;
+        }
+        return base;
+    }
+
     /**
      * Genera un mapa visto desde arriba.
      */
     static _generateTopDown(mapData, noise, options = {}) {
-        const frequency = options.frequency ?? 0.035;
-        const voronoi = this._createOptionalVoronoi(mapData, options);
-        const voronoiBlend = this._getVoronoiBlend(options);
-        const cellSize = this._getVoronoiCellSize(options);
-        this._generateTopDownRows(mapData, noise, frequency, voronoi, voronoiBlend, cellSize, options.materialPalette);
+        const context = this._createTopDownContext(mapData, noise, options);
+        this._generateTopDownRows(mapData, noise, context);
     }
 
-    static _generateTopDownRows(mapData, noise, frequency, voronoi, voronoiBlend, cellSize, palette) {
-        for (let y = 0; y < mapData.height; y++) {
-            this._generateTopDownRow(mapData, noise, y, frequency, voronoi, voronoiBlend, cellSize, palette);
+    static _createTopDownContext(mapData, noise, options) {
+        const presetContext = this._createPresetContext(mapData, options, false);
+        return {
+            frequency: options.frequency ?? 0.035,
+            voronoi: this._createOptionalVoronoi(mapData, options),
+            voronoiBlend: this._getVoronoiBlend(options),
+            cellSize: this._getVoronoiCellSize(options),
+            palette: options.materialPalette,
+            presetContext,
+        };
+    }
+
+    static _generateTopDownRows(mapData, noise, context) {
+        for (let y = 0; y < mapData.height; y++) this._generateTopDownRow(mapData, noise, y, context);
+    }
+
+    static _generateTopDownRow(mapData, noise, y, context) {
+        for (let x = 0; x < mapData.width; x++) this._generateTopDownCell(mapData, noise, x, y, context);
+    }
+
+    static _generateTopDownCell(mapData, noise, x, y, context) {
+        const baseValue = this._getPresetElevation(noise, x, y, context.frequency, context.presetContext.preset);
+        const voronoiValue = this._sampleVoronoi(context.voronoi, x, y, context.cellSize);
+        const blended = context.voronoi
+            ? baseValue * (1 - context.voronoiBlend) + voronoiValue * context.voronoiBlend
+            : baseValue;
+        const materialId = this._resolveTopDownPresetMaterial(x, y, blended, noise, context);
+        setCell2D(mapData, x, y, materialId);
+    }
+
+    static _resolveTopDownPresetMaterial(x, y, value, noise, context) {
+        const preset = context.presetContext.preset;
+        if (['islands', 'archipelago'].includes(preset)) {
+            return this._resolveIslandTopDownMaterial(x, y, value, noise, context);
         }
+        return this._getTopDownMaterial(value, context.palette, preset);
     }
 
-    static _generateTopDownRow(mapData, noise, y, frequency, voronoi, voronoiBlend, cellSize, palette) {
-        for (let x = 0; x < mapData.width; x++) {
-            this._generateTopDownCell(mapData, noise, x, y, frequency, voronoi, voronoiBlend, cellSize, palette);
-        }
-    }
-
-    static _generateTopDownCell(mapData, noise, x, y, frequency, voronoi, voronoiBlend, cellSize, palette) {
-        const noiseValue = this._normalizeNoise(noise.fbm2D(x * frequency, y * frequency));
-        const cellValue = this._sampleVoronoi(voronoi, x, y, cellSize);
-        const blended = voronoi ? noiseValue * (1 - voronoiBlend) + cellValue * voronoiBlend : noiseValue;
-        setCell2D(mapData, x, y, this._getTopDownMaterial(blended, palette));
+    static _resolveIslandTopDownMaterial(x, y, value, noise, context) {
+        const landness = this._sampleIslandLandness(
+            x, y, context.presetContext, noise, context.frequency
+        );
+        if (landness < 0.02) return context.palette.water ?? AIR_MATERIAL_ID;
+        if (landness < 0.18) return context.palette.sand ?? context.palette.earth;
+        const elevation = Math.max(0, Math.min(1, value * 0.58 + landness * 0.42));
+        return this._getTopDownMaterial(elevation, context.palette, 'mountains');
     }
 
     static _createOptionalVoronoi(mapData, options = {}) {
@@ -161,76 +293,67 @@ static _buildMaterialPalette(ids) {
         return 0.5 * (1 - blend) + regionValue * blend;
     }
 
-  
-static _getSurfaceMaterial(isLowland, regionValue, palette, surfaceNoiseValue = regionValue) {
-    const hasNewSurfaceMaterials =
-        palette.grass !== null || palette.snow !== null;
-
-    // Comportamiento original.
-    if (!hasNewSurfaceMaterials) {
-        if (isLowland || regionValue < 0.49) return palette.sand;
-        if (regionValue > 0.56) return palette.rock;
-        return palette.earth;
+  static _getSurfaceMaterial(isLowland, regionValue, palette, surfaceNoiseValue = regionValue, preset = 'continent') {
+        const value = Math.max(0, Math.min(0.999999, surfaceNoiseValue));
+        if (isLowland) return palette.sand ?? palette.earth ?? palette.rock;
+        if (preset === 'desert') return this._getDesertSurfaceMaterial(value, palette);
+        if (preset === 'snowy' && palette.snow !== null) return value > 0.68 ? palette.snow : (palette.grass ?? palette.earth);
+        if (value > 0.83 && palette.snow !== null) return palette.snow;
+        if (value > 0.73 && palette.darkRock !== null) return palette.darkRock;
+        if (value > 0.62) return palette.rock;
+        if (value > 0.30) return palette.grass ?? palette.earth;
+        return palette.sand ?? palette.earth;
     }
 
-    // Materiales superficiales disponibles.
-    const surfaceMaterials = [
-        ...new Set([
-            palette.sand,
-            palette.earth,
-            palette.grass,
-            palette.snow,
-            palette.rock
-        ].filter(id => id !== null && id !== undefined))
-    ];
+    static _getDesertSurfaceMaterial(value, palette) {
+        if (value > 0.68 && palette.darkRock !== null) return palette.darkRock;
+        if (value > 0.56) return palette.rock;
+        if (value > 0.42) return palette.earth;
+        return palette.sand;
+    }
 
-    const value = Math.max(
-        0,
-        Math.min(0.999999, surfaceNoiseValue)
-    );
+    static _getTopDownMaterial(value, palette, preset = 'continent') {
+        const normalized = Math.max(0, Math.min(0.999999, value));
+        if (preset === 'desert') return this._getDesertTopMaterial(normalized, palette);
+        if (preset === 'snowy') return this._getSnowyTopMaterial(normalized, palette);
+        if (['mountains', 'islands', 'archipelago'].includes(preset)) {
+            return this._getMountainTopMaterial(normalized, palette);
+        }
+        return this._getContinentTopMaterial(normalized, palette);
+    }
 
-    const index = Math.floor(value * surfaceMaterials.length);
+    static _getDesertTopMaterial(value, palette) {
+        if (value > 0.68 && palette.darkRock !== null) return palette.darkRock;
+        if (value > 0.57) return palette.rock;
+        if (value > 0.43) return palette.earth;
+        return palette.sand;
+    }
 
-    return surfaceMaterials[index] ?? palette.sand;
-}
+    static _getSnowyTopMaterial(value, palette) {
+        if (value > 0.77 && palette.snow !== null) return palette.snow;
+        if (value > 0.68 && palette.darkRock !== null) return palette.darkRock;
+        if (value > 0.56) return palette.rock;
+        if (value > 0.43) return palette.grass ?? palette.earth;
+        return palette.sand ?? palette.earth;
+    }
 
+    static _getMountainTopMaterial(value, palette) {
+        if (value > 0.83 && palette.snow !== null) return palette.snow;
+        if (value > 0.74 && palette.darkRock !== null) return palette.darkRock;
+        if (value > 0.65) return palette.rock;
+        if (value > 0.50) return palette.grass ?? palette.earth;
+        return palette.sand ?? palette.earth;
+    }
 
-    /**
-     * Selecciona un material según el ruido.
-     */
-   
-static _getTopDownMaterial(value, palette) {
-    const hasNewMaterials =
-        palette.selectedIds.some(id => id === 5 || id === 6 || id === 7);
-
-    // Conservamos la distribución original.
-    if (!hasNewMaterials) {
+    static _getContinentTopMaterial(value, palette) {
         if (value < 0.30 && palette.water !== null) return palette.water;
         if (value < 0.42) return palette.sand;
-        if (value < 0.78) return palette.earth;
+        if (value < 0.56) return palette.grass ?? palette.earth;
+        if (value < 0.65) return palette.rock;
+        if (value < 0.71 && palette.darkRock !== null) return palette.darkRock;
+        if (palette.snow !== null) return palette.snow;
         return palette.rock;
     }
-
-    // Si hay materiales nuevos, distribuimos los materiales seleccionados.
-    if (palette.water !== null && value < 0.30) {
-        return palette.water;
-    }
-
-    const terrainIds = palette.selectedIds.filter(id => id !== 4);
-
-    if (terrainIds.length === 0) {
-        return palette.water ?? palette.sand;
-    }
-
-    const terrainValue = palette.water !== null
-        ? (value - 0.30) / 0.70
-        : value;
-
-    const normalized = Math.max(0, Math.min(0.999999, terrainValue));
-    const index = Math.floor(normalized * terrainIds.length);
-
-    return terrainIds[index];
-}
 
 
     /**
@@ -239,6 +362,7 @@ static _getTopDownMaterial(value, palette) {
    
 static _generateSide(mapData, noise, options) {
     const frequency = options.frequency ?? 0.035;
+    const preset = options.preset || 'continent';
     const surfaceYs = new Int32Array(mapData.width);
     const surfaceValues = new Float32Array(mapData.width);
 
@@ -264,8 +388,8 @@ static _generateSide(mapData, noise, options) {
 
     // Segunda pasada: asignar los materiales.
     for (let x = 0; x < mapData.width; x++) {
-        const heightNoise = noise.fbm2D(x * frequency, 0.25);
-        const surfaceY = this._getSurfaceY(heightNoise, mapData.height);
+        const heightNoise = this._getPresetElevation(noise, x, 0, frequency, preset);
+        const surfaceY = this._getSurfaceY(heightNoise * 2 - 1, mapData.height, preset);
 
         const region = this._getVoronoiSurfaceValue(
             voronoi, x, 0, cellSize, blend
@@ -295,11 +419,12 @@ static _generateSide(mapData, noise, options) {
             Boolean(voronoi),
             options.materialPalette,
             waterLine,
-            surfaceDistribution
+            surfaceDistribution,
+            preset
         );
     }
 
-    if (options.caves !== false) {
+    if (options.caves === true || options.preset === 'caverns') {
         this._carveSideCaves(
             mapData,
             surfaceYs,
@@ -311,11 +436,15 @@ static _generateSide(mapData, noise, options) {
     /**
      * Calcula la altura de la superficie.
      */
-    static _getSurfaceY(noiseValue, mapHeight) {
+    static _getSurfaceY(noiseValue, mapHeight, preset = 'continent') {
         const normalized = this._normalizeNoise(noiseValue);
-        const heightRatio = 0.20 + normalized * 0.25;
-
-        return Math.floor(mapHeight * heightRatio);
+        if (preset === 'mountains' || preset === 'snowy') {
+            return Math.floor(mapHeight * (0.08 + Math.pow(normalized, 0.72) * 0.57));
+        }
+        if (preset === 'desert') {
+            return Math.floor(mapHeight * (0.28 + normalized * 0.18));
+        }
+        return Math.floor(mapHeight * (0.20 + normalized * 0.25));
     }
 
 
@@ -332,18 +461,11 @@ static _fillTerrainColumn(
     useVoronoi = false,
     palette,
     waterLine,
-    surfaceDistributionValue = regionValue
+    surfaceDistributionValue = regionValue,
+    preset = 'continent'
 ) {
-    const hasNewSurfaceMaterials =
-        palette.grass !== null || palette.snow !== null;
-
-    const surfaceMaterial = (useVoronoi || hasNewSurfaceMaterials)
-        ? this._getSurfaceMaterial(
-            false,
-            regionValue,
-            palette,
-            surfaceDistributionValue
-        )
+    const surfaceMaterial = (useVoronoi || preset !== 'continent' || palette.grass !== null || palette.snow !== null)
+        ? this._getSurfaceMaterial(false, regionValue, palette, surfaceDistributionValue, preset)
         : palette.sand;
 
     this._fillTerrainDepth(
@@ -400,10 +522,10 @@ static _getDepthMaterial(
     }
 
     if (
-        palette.deepRock !== null &&
+        palette.darkRock !== null &&
         depth >= mapHeight * 0.50
     ) {
-        return palette.deepRock;
+        return palette.darkRock;
     }
 
     return palette.rock;
@@ -457,6 +579,7 @@ static _getDepthMaterial(
             throw new TypeError("MapData3D inválido.");
         }
 
+        options = { ...options, preset: this._normalizePreset(options.preset, '3d', null) };
         const palette = this._createMaterialPalette(mapData, options);
         options = this._attachGenerationPalette(options, palette);
         mapData.generation = this._createGenerationMetadata(options, palette, '3d', mapData.seed);
@@ -479,7 +602,7 @@ static _getDepthMaterial(
     }
 
     static _generateOptionalCaves(mapData, noise, heightmap, options) {
-        if (options.caves === false) return;
+        if (options.caves !== true && options.preset !== 'caverns') return;
         this._carve3DCaves(mapData, noise, heightmap, options.caveOptions ?? {});
     }
 
@@ -487,46 +610,65 @@ static _getDepthMaterial(
      * Calcula la altura de cada columna del terreno.
      */
     static _generate3DHeightmap(mapData, noise, options) {
-        const frequency = options.frequency ?? 0.045;
-
-        const minHeight = Math.max(
-            1,
-            Math.floor(mapData.sizeY * (options.minHeightRatio ?? 0.20))
-        );
-
-        const maxHeight = Math.min(
-            mapData.sizeY,
-            Math.floor(mapData.sizeY * (options.maxHeightRatio ?? 0.85))
-        );
-
-        const safeMaxHeight = Math.max(minHeight, maxHeight);
-
-        const heightmap = new Uint16Array(
-            mapData.sizeX * mapData.sizeZ
-        );
-
-        for (let z = 0; z < mapData.sizeZ; z++) {
-            for (let x = 0; x < mapData.sizeX; x++) {
-                const value = noise.fbm2D(
-                    x * frequency,
-                    z * frequency
-                );
-
-                const normalized = this._normalizeNoise(value);
-
-                const height = minHeight +
-                    normalized * (safeMaxHeight - minHeight);
-
-                const index = z * mapData.sizeX + x;
-
-                heightmap[index] = Math.max(
-                    1,
-                    Math.min(mapData.sizeY, Math.round(height))
-                );
-            }
-        }
-
+        const context = this._create3DHeightmapContext(mapData, options);
+        const heightmap = new Uint16Array(mapData.sizeX * mapData.sizeZ);
+        for (let z = 0; z < mapData.sizeZ; z++) this._generate3DHeightmapRow(mapData, noise, options, context, heightmap, z);
         return heightmap;
+    }
+
+    static _create3DHeightmapContext(mapData, options) {
+        const presetContext = this._createPresetContext(mapData, options, true);
+        return {
+            frequency: options.frequency ?? 0.045,
+            minHeight: Math.max(1, Math.floor(mapData.sizeY * (options.minHeightRatio ?? 0.20))),
+            maxHeight: Math.min(mapData.sizeY, Math.floor(mapData.sizeY * (options.maxHeightRatio ?? 0.85))),
+            waterLevel: options.materialPalette?.water === null
+                ? 0
+                : Math.floor(mapData.sizeY * this._getWaterLevelRatio(options, '3d')),
+            presetContext,
+        };
+    }
+
+    static _generate3DHeightmapRow(mapData, noise, options, context, heightmap, z) {
+        for (let x = 0; x < mapData.sizeX; x++) {
+            const index = z * mapData.sizeX + x;
+            heightmap[index] = this._calculate3DHeight(mapData, noise, x, z, context);
+        }
+    }
+
+    static _calculate3DHeight(mapData, noise, x, z, context) {
+        const preset = context.presetContext.preset;
+        const elevation = this._getPresetElevation(noise, x, z, context.frequency, preset);
+        if (preset === 'islands' || preset === 'archipelago') {
+            return this._calculateIslandHeight(mapData, noise, x, z, elevation, context);
+        }
+        const curve = this._applyPresetHeightCurve(elevation, preset);
+        return this._clampHeight(context.minHeight + curve * (context.maxHeight - context.minHeight), mapData.sizeY);
+    }
+
+    static _calculateIslandHeight(mapData, noise, x, z, elevation, context) {
+        const landness = this._sampleIslandLandness(x, z, context.presetContext, noise, context.frequency);
+        if (landness <= 0.02) return this._getIslandSeaFloorHeight(mapData, x, z, elevation, context);
+        const islandRise = Math.max(0.04, Math.min(1, landness));
+        const baseHeight = context.waterLevel || 0;
+        const rise = mapData.sizeY * (0.08 + islandRise * 0.52 + elevation * 0.12);
+        return this._clampHeight(baseHeight + rise, mapData.sizeY);
+    }
+
+    static _getIslandSeaFloorHeight(mapData, x, z, elevation, context) {
+        if (!context.presetContext.waterEnabled) return 0;
+        const depth = mapData.sizeY * (0.08 + elevation * 0.08);
+        return Math.max(1, Math.floor(context.waterLevel - depth));
+    }
+
+    static _applyPresetHeightCurve(value, preset) {
+        if (preset === 'mountains' || preset === 'snowy') return Math.pow(value, 0.78);
+        if (preset === 'desert') return 0.35 + value * 0.34;
+        return value;
+    }
+
+    static _clampHeight(value, maximum) {
+        return Math.max(1, Math.min(maximum, Math.round(value)));
     }
 
     /**
@@ -562,9 +704,12 @@ static _apply3DMaterials(mapData, heightmap, options, noise) {
         for (let x = 0; x < mapData.sizeX; x++) {
             const index = z * mapData.sizeX + x;
 
-            const value = noise.fbm2D(
-                x * frequency + 13.7,
-                z * frequency + 7.31
+            const value = this._getPresetElevation(
+                noise,
+                x,
+                z,
+                frequency,
+                options.preset || 'continent'
             );
 
             surfaceValues[index] = value;
@@ -613,7 +758,8 @@ static _apply3DMaterials(mapData, heightmap, options, noise) {
                 waterLevel,
                 voronoiSurfaceValue,
                 palette,
-                surfaceDistributionValue
+                surfaceDistributionValue,
+                options.preset || 'continent'
             );
         }
     }
@@ -631,7 +777,8 @@ static _apply3DColumnMaterials(
     waterLevel,
     voronoiSurfaceValue = 0.5,
     palette,
-    surfaceDistributionValue = voronoiSurfaceValue
+    surfaceDistributionValue = voronoiSurfaceValue,
+    preset = 'continent'
 ) {
     const surfaceY = columnHeight - 1;
     const isLowland = columnHeight <= waterLevel + 2;
@@ -640,7 +787,8 @@ static _apply3DColumnMaterials(
         isLowland,
         voronoiSurfaceValue,
         palette,
-        surfaceDistributionValue
+        surfaceDistributionValue,
+        preset
     );
 
     for (let y = 0; y < columnHeight; y++) {

@@ -1,8 +1,6 @@
 /** Flood Fill 2D/3D sin controles de flujo anidados. */
 const FILL_NEIGHBORS_2D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-const FILL_NEIGHBORS_3D = [
-  [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
-];
+const FILL_NEIGHBORS_3D = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 self.onmessage = event => {
   const payload = event.data;

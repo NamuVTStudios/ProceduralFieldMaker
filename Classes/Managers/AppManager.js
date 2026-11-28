@@ -102,12 +102,12 @@ class AppManager {
         obj.onUpdate(dt);
     }
 
-    /** Avisa al renderer activo que cambió el tamaño de la ventana (si lo necesita). */
+    /* Avisa al renderer activo que cambió el tamaño de la ventana (si lo necesita). */
     onResize() {
         this.renderer?.onResize?.(window.innerWidth, window.innerHeight);
     }
 
-    /** Llamado por UI cuando cambia el layout mobile/desktop. */
+    /* Llamado por UI cuando cambia el layout mobile/desktop. */
     emitLayoutChange(isMobile) {
         this.isMobileLayout = isMobile;
     }
@@ -115,35 +115,35 @@ class AppManager {
     hasProject() {
         return this.mapData !== null;
     }
-    /**
- * Exporta el proyecto actual al formato solicitado.
- */
-exportProject(format, filename = null) {
-    if (!this.hasProject()) {
-        throw new Error("No hay ningún proyecto abierto para exportar.");
+    /*
+        Exporta el proyecto actual al formato solicitado.
+    */
+    exportProject(format, filename = null) {
+        if (!this.hasProject()) {
+            throw new Error("No hay ningún proyecto abierto para exportar.");
+        }
+
+        const exportMapData = this.mapLayerManager.getExportMapData();
+
+        if (!exportMapData) {
+            throw new Error("No se pudieron obtener los datos del mapa.");
+        }
+
+        const exporter = ExportRegistry.getExporter(format);
+
+        if (typeof exporter.download !== "function") {
+            throw new Error(`El exportador ${format} no permite descargas.`);
+        }
+
+        const defaultFilename = `procedural-map.${format.toLowerCase()}`;
+
+        return exporter.download(
+            exportMapData,
+            filename || defaultFilename
+        );
     }
 
-    const exportMapData = this.mapLayerManager.getExportMapData();
-
-    if (!exportMapData) {
-        throw new Error("No se pudieron obtener los datos del mapa.");
-    }
-
-    const exporter = ExportRegistry.getExporter(format);
-
-    if (typeof exporter.download !== "function") {
-        throw new Error(`El exportador ${format} no permite descargas.`);
-    }
-
-    const defaultFilename = `procedural-map.${format.toLowerCase()}`;
-
-    return exporter.download(
-        exportMapData,
-        filename || defaultFilename
-    );
-    }
-
-    /** Importa un proyecto JSON nativo de Procedural Field Maker. */
+    /* Importa un proyecto JSON nativo de Procedural Field Maker. */
     importProjectData(payload) {
         const importedMap = this._createImportedMapData(payload);
         this.closeProject();
@@ -247,59 +247,58 @@ exportProject(format, filename = null) {
         return materialId;
     }
 
-    /**
-     * Crea un lienzo de trabajo nuevo en la dimensión elegida ('2d' o '3d'):
-     * genera el MapData vacío y arranca el renderer correspondiente.
-     */
-    
+    /*
+        Crea un lienzo de trabajo nuevo en la dimensión elegida ('2d' o '3d'):
+        genera el MapData vacío y arranca el renderer correspondiente.
+    */
+
     newProject(mode, options = {}) {
         this._assertSupportedMode(mode);
         this._replaceProject(mode, options);
     }
-    /**
- * Regenera el proyecto actual conservando sus dimensiones.
- * Reemplaza completamente los datos y las capas anteriores.
- */
-regenerateProject(options = {}) {
-    if (!this.hasProject()) {
-        throw new Error('No hay ningún proyecto abierto para regenerar.');
+    /*
+        Regenera el proyecto actual conservando sus dimensiones.
+        Reemplaza completamente los datos y las capas anteriores.
+    */
+    regenerateProject(options = {}) {
+        if (!this.hasProject()) {
+            throw new Error('No hay ningún proyecto abierto para regenerar.');
+        }
+
+        const mode = this.mode;
+        const dimensions = this._getCurrentProjectDimensions(mode);
+
+        this._assertSupportedMode(mode);
+
+        this._replaceProject(mode, {
+            ...dimensions,
+            ...options,
+        });
     }
 
-    const mode = this.mode;
-    const dimensions = this._getCurrentProjectDimensions(mode);
+    /*
+        Obtiene las dimensiones actuales del proyecto.
+    */
+    _getCurrentProjectDimensions(mode) {
+        if (mode === '2d') {
+            return {
+                width: this.mapData.width,
+                height: this.mapData.height,
+                cellSize: this.mapData.cellSize,
+            };
+        }
 
-    this._assertSupportedMode(mode);
-
-    this._replaceProject(mode, {
-        ...dimensions,
-        ...options,
-    });
-}
-
-/** Obtiene las dimensiones actuales del proyecto. */
-_getCurrentProjectDimensions(mode) {
-    if (mode === '2d') {
         return {
-            width: this.mapData.width,
-            height: this.mapData.height,
-            cellSize: this.mapData.cellSize,
+            sizeX: this.mapData.sizeX,
+            sizeY: this.mapData.sizeY,
+            sizeZ: this.mapData.sizeZ,
+            chunkSize: this.mapData.chunkSize,
         };
     }
-
-    return {
-        sizeX: this.mapData.sizeX,
-        sizeY: this.mapData.sizeY,
-        sizeZ: this.mapData.sizeZ,
-        chunkSize: this.mapData.chunkSize,
-    };
-}
-
 
     _assertSupportedMode(mode) {
         if (!DEFAULT_PROJECT_SETTINGS[mode]) throw new Error(`Modo desconocido: ${mode}`);
     }
-
-    
 
     _replaceProject(mode, options = {}) {
         this.closeProject();
@@ -314,8 +313,6 @@ _getCurrentProjectDimensions(mode) {
         this._finishNewProject(mode);
     }
 
-
-
     _finishNewProject(mode) {
         this.mapLayerManager.initializeProject(this.mapData);
         this.setMode(mode);
@@ -328,21 +325,23 @@ _getCurrentProjectDimensions(mode) {
     }
 
     _createProjectConfig(settings, options = {}) {
-    const seed = options.seed === undefined ? createRandomSeed() : String(options.seed);
+        const seed = options.seed === undefined ? createRandomSeed() : String(options.seed);
 
-    return {
-        ...settings,
-        ...options,
-        seed,
-        materials: createDefaultMaterials(),
-    };
-}
+        return {
+            ...settings,
+            ...options,
+            seed,
+            materials: createDefaultMaterials(),
+        };
+    }
 
     _createMapData(mode, config) {
         return mode === '2d' ? createMapData2D(config) : createMapData3D(config);
     }
 
-    /** Cierra el lienzo actual: destruye el renderer y descarta el MapData. */
+    /*
+        Cierra el lienzo actual: destruye el renderer y descarta el MapData.
+    */
     closeProject() {
         if (this.renderer) this.unregister(this.renderer);
         this.renderer = null;
@@ -367,17 +366,23 @@ _getCurrentProjectDimensions(mode) {
         return this.mapLayerManager.resizeCanvas(dimensions);
     }
 
-    /** API para sistemas de juego: explosiones que excavan volumen del terreno. */
+    /*
+        API para sistemas de juego: explosiones que excavan volumen del terreno.
+    */
     explodeTerrain(center, options = {}) {
         return this.mapLayerManager.explodeTerrain(center, options);
     }
 
-    /** API para impactos de proyectiles o cuerpos rígidos. */
+    /*
+        API para impactos de proyectiles o cuerpos rígidos.
+    */
     applyProjectileImpact(center, options = {}) {
         return this.mapLayerManager.applyProjectileImpact(center, options);
     }
 
-    /** API para taladros, rayos o túneles que atraviesan el terreno. */
+    /*
+        API para taladros, rayos o túneles que atraviesan el terreno.
+    */
     drillTerrain(start, end, options = {}) {
         return this.mapLayerManager.drillTerrain(start, end, options);
     }

@@ -19,10 +19,10 @@ ProceduralFieldMaker/
 │   ├── Export/                 # (new) ExportRegistry + individual exporters
 │   │   ├── Exporters/
 │   │   │   ├── GLBExporter.js
-│   │   │   └── GodotExporter.js
+│   │   │   ├── GodotExporter.js
 │   │   │   ├── JSONExporter.js
 │   │   │   ├── PNGExporter.js
-│   │   │   ├── UnityExporter.js
+│   │   │   └── UnityExporter.js
 │   │   └── ExportRegistry.js
 │   ├── Managers/
 │   │   ├── AppManager.js
@@ -87,8 +87,9 @@ ProceduralFieldMaker/
 
 - **2D navigation:** draw with the left mouse button; pan with the middle or right button while dragging; zoom with the mouse wheel.
 - **3D navigation:** edit with the left mouse button; orbit with the right button while dragging; pan with the middle button while dragging; zoom with the mouse wheel. Use the camera button or `Tab` to switch between orbit and fly cameras.
-- **Materials:** choose a material from the top toolbar selector or click one of its color swatches. The selection is applied to the active tool when that tool supports a material target.
+- **Materials:** choose a material from the top toolbar selector or click one of its color swatches. The built-in palette includes Sand, Earth, Rock, Water, Pasto (grass), Snow and Dark Stone. The selection is applied to the active tool when that tool supports a material target.
 - **Layers:** use the right-side Layers panel to add/select/rename/delete/reorder layers, toggle visibility, and adjust opacity or blend mode. Select multiple layers with the row checkboxes, Ctrl/Cmd-click to add/remove a layer, or Shift-click to select a range. Use the `Mover` tool and drag on the canvas to translate the content of every selected layer (including its filter masks); this moves pixels/voxels, not the camera. `Todas` selects every layer and `Una` returns to the active layer only.
+- **Procedural presets:** the creation menu offers Continent, Mountains, Islands, Archipelago, Desert, Snowy and Caverns. Every preset preselects a focused material palette: Continent (Sand, Earth, Rock, Water, Pasto); Mountains (Earth, Rock, Pasto, Snow, Dark Stone); Islands/Archipelago (Sand, Earth, Rock, Water, Pasto); Desert (Sand, Earth, Rock, Dark Stone); Snowy (Earth, Rock, Pasto, Snow, Dark Stone); Caverns (Earth, Rock, Dark Stone). Changing the preset reapplies its recommended palette exactly; after that, users can customize individual checkboxes. The Recomendados button restores the current preset palette, while Todos and Ninguno remain explicit overrides. Islands/Archipelago support 2D top-down and 3D; Caverns support 2D side-view and 3D. At least one solid material must be selected; Water alone is not a terrain palette.
 - **Hybrid 2D terrain:** the cell grid remains authoritative. Marching Squares extracts per-material contours and radial/Ramer-Douglas-Peucker simplification prepares compact boundary data. The production fill mesh is generated from exact horizontal material runs merged vertically into rectangles; each rectangle is split into two triangles. Because every rectangle contains one material only, the rendered triangles cannot bridge air gaps, craters, holes or another material. Maps above 262,144 cells or with more than 60,000 mesh rectangles use the direct grid renderer for responsiveness. Experimental Delaunay/alpha, Earcut and quadtree code is not loaded into the production renderer because it is unnecessary for a canonical grid and previously permitted oversized triangles at complex boundaries. 3D remains voxel/chunk based; Marching Cubes is not included.
 - **Moving layers:** non-empty pixels/voxels moved outside the visible canvas are retained as sparse overflow and can be moved back; Undo/Redo includes off-canvas content.
 - **Destructible terrain:** `Excavar` is a continuous manual brush. `Explosión` creates a crater at the clicked location; its settings control radius, energy and falloff. `Taladro` creates a tunnel between pointer-down and pointer-up positions by dragging. These tools use material hardness/destructibility and support Undo/Redo. Game systems can call `app.appManager.explodeTerrain(center, options)`, `applyProjectileImpact(center, options)`, or `drillTerrain(start, end, options)`.
@@ -96,6 +97,25 @@ ProceduralFieldMaker/
 - **Tool settings:** select a tool in the top toolbar; its settings window opens on the left.
 
 ---
+
+
+## Procedural generation presets and material palette
+
+- `ProceduralMapGenerator` supports the `continent`, `mountains`, `islands`, `archipelago`, `desert`, `snowy`, and `caverns` presets.
+- Islands and Archipelago are available for 2D top-down maps and 3D volumes. They generate deterministic island centers from the map seed, use shoreline noise, and add Water only when Water is included in the selected material IDs. Without Water, off-island regions remain air.
+- Caverns is available for 2D side-view and 3D maps; it explicitly enables the cellular/FBM cave pass. Other presets do not enable caves unless requested.
+- The default palette contains seven stable IDs: Sand (1), Earth (2), Rock (3), Water (4), Pasto (5), Snow (6), and Dark Stone (7). Names and colors are resolved by ID, preserving compatibility with existing maps.
+- Generation options are stored in `mapData.generation`, including seed, preset, view, selected material IDs, Voronoi settings, water level and cave state. Same seed and options reproduce the same generated buffers.
+- The generator rejects an explicit palette containing only Water, since there would be no solid terrain material to distribute. Every generated non-air cell/voxel must use an ID in the selected material allow-list.
+
+## Editing-tool performance
+
+- NoiseBrush caches its `NoiseGenerator` per map seed and precomputes circular/spherical brush offsets for each recent radius/mode combination. It caps the offset cache and skips composition/render work when a stroke sample changes no cells.
+- Brush reports actual changed-cell counts and, in 3D, the exact touched chunk set. The renderer rebuilds those chunks without scanning the whole layer to rediscover dirty regions.
+- TerrainModificationEngine caches material definitions by map/material-array identity. Radius and capsule iterators calculate normalized distance only for operations using falloff; uniform brush/erase operations use squared distances only.
+- Capsule iteration precomputes the segment vector and squared length once per operation, avoiding per-voxel temporary point allocations.
+- MapLayerManager resolves the top visible material by reverse iteration without creating reversed/mapped arrays per cell, and resolves the enabled filter mask without allocating a filtered array for every voxel.
+- 3D dirty chunk keys accept both legacy comma-separated and canonical underscore-separated forms at the renderer boundary.
 
 ## 3. File Naming
 
@@ -249,7 +269,7 @@ Ejecutar `./package-release.sh [ruta/salida.zip]` desde el proyecto. El script e
 
 ## 8. Generation controls and workspace exporting
 
-- The creation menu lets the user select the material palette before generating a map. `Terreno básico` selects Sand, Earth and Rock; `Todos` selects all default materials; individual checkboxes support custom palettes. Selecting no materials blocks project creation with a visible validation message.
+- The creation menu and regeneration panel apply a recommended material palette per preset: Continent (Sand, Earth, Rock, Water, Pasto); Mountains (Earth, Rock, Pasto, Snow, Dark Stone); Islands/Archipelago (Sand, Earth, Rock, Water, Pasto); Desert (Sand, Earth, Rock, Dark Stone); Snowy (Earth, Rock, Pasto, Snow, Dark Stone); Caverns (Earth, Rock, Dark Stone). Changing the preset unchecks unrelated materials. `Recomendados` restores the current preset palette; `Todos` and `Ninguno` remain explicit overrides, and individual checkboxes support custom palettes.
 - An empty seed field requests a new random seed for each project. Reusing the same seed and generation options reproduces the same terrain. The chosen seed and generation options are stored in `mapData.generation` and included in JSON export.
 - The water-level slider is interpreted as a percentage measured upward from the base of the terrain. It affects 2D side-view water and the 3D water table; it only produces water when the Water material is selected. Top-down 2D continues to distribute water through its procedural noise thresholds.
 - Voronoi cell size and influence remain configurable. The selected material IDs are treated as an allow-list: the generator does not emit unselected material IDs. The water ID is excluded from terrain-role fallback so it cannot be accidentally used as rock.

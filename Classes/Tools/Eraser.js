@@ -10,6 +10,7 @@ class Eraser extends Tools {
 
   onPointerDown(event, coordinates) {
     if (!coordinates) return;
+    this.beginToolStroke('Excavar');
     this.isDrawing = true;
     this.lastErasePoint = this._normalizeCenter(coordinates);
     this._eraseAt(coordinates);
@@ -25,6 +26,7 @@ class Eraser extends Tools {
   onPointerUp() {
     this.isDrawing = false;
     this.lastErasePoint = null;
+    this.endToolStroke();
   }
 
   _eraseBetweenPoints(start, end) {

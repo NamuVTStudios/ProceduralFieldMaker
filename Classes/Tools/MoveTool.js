@@ -10,6 +10,7 @@ class MoveTool extends Tools {
 
   onPointerDown(event, coordinates) {
     if (!coordinates) return;
+    this.beginToolStroke('Mover capas');
     this.isMoving = true;
     this.lastPosition = this._normalizePosition(coordinates);
   }
@@ -50,5 +51,6 @@ class MoveTool extends Tools {
   onPointerUp() {
     this.isMoving = false;
     this.lastPosition = null;
+    this.endToolStroke();
   }
 }

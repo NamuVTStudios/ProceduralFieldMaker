@@ -13,6 +13,8 @@ class CloneStamp extends Tools {
     if (!this.isProjectMode2D() || !coordinates) return;
     if (event?.altKey) return this._setSource(coordinates);
     this.isDrawing = Boolean(this.source);
+    if (!this.isDrawing) return;
+    this.beginToolStroke('Tampón de clonación');
     this._stampAt(coordinates);
   }
 
@@ -23,6 +25,7 @@ class CloneStamp extends Tools {
 
   onPointerUp() {
     this.isDrawing = false;
+    this.endToolStroke();
   }
 
   _setSource(coordinates) {

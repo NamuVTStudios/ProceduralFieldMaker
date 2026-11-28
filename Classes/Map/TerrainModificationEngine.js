@@ -6,11 +6,20 @@
 class TerrainModificationEngine {
   constructor(appManager) {
     this.appManager = appManager;
+    this.materialLookupCache = new WeakMap();
   }
 
   _getMaterial(mapData, materialId) {
-    const material = mapData.materials.find(m => m.id === materialId);
-    return material ?? null;
+    return this._getMaterialLookup(mapData).get(materialId) ?? null;
+  }
+
+  _getMaterialLookup(mapData) {
+    const materials = mapData.materials || [];
+    const cached = this.materialLookupCache.get(mapData);
+    if (cached && cached.source === materials) return cached.lookup;
+    const lookup = new Map(materials.map(material => [material.id, material]));
+    this.materialLookupCache.set(mapData, { source: materials, lookup });
+    return lookup;
   }
 
   _isMapData3D(mapData) {
@@ -66,7 +75,7 @@ class TerrainModificationEngine {
     
     this._forEachCellInRadius(mapData, center, radius, (x, y, z) => {
       this._executeErasePipeline(mapData, x, y, z, impactEnergy, execution);
-    });
+    }, false);
 
     return { affectedRegion, anyDestroyed: execution.anyDestroyed };
   }
@@ -92,15 +101,33 @@ class TerrainModificationEngine {
   /** Deposita material únicamente sobre celdas/voxels vacíos. */
   applyBrush(mapData, center, radius, materialId) {
     const affectedRegion = this._computeBoundingBox(mapData, center, radius);
+    const execution = { changedCount: 0, dirtyChunks: new Set(), is3D: this._isMapData3D(mapData) };
     this._forEachCellInRadius(mapData, center, radius, (x, y, z) => {
-      this._fillEmptyCell(mapData, x, y, z, materialId);
-    });
-    return { affectedRegion };
+      this._recordBrushCellChange(mapData, x, y, z, materialId, execution);
+    }, false);
+    return {
+      affectedRegion,
+      changedCount: execution.changedCount,
+      dirtyChunks: execution.is3D ? execution.dirtyChunks : null,
+    };
   }
 
   _fillEmptyCell(mapData, x, y, z, materialId) {
-    if (this._getMaterialIdAt(mapData, x, y, z) !== AIR_MATERIAL_ID) return;
+    if (this._getMaterialIdAt(mapData, x, y, z) !== AIR_MATERIAL_ID) return false;
     this._setMaterialAt(mapData, x, y, z, materialId);
+    return true;
+  }
+
+  _recordBrushCellChange(mapData, x, y, z, materialId, execution) {
+    if (!this._fillEmptyCell(mapData, x, y, z, materialId)) return;
+    execution.changedCount += 1;
+    if (execution.is3D) this._addBrushDirtyChunk(mapData, x, y, z, execution.dirtyChunks);
+  }
+
+  _addBrushDirtyChunk(mapData, x, y, z, dirtyChunks) {
+    const chunkSize = mapData.chunkSize || 16;
+    const key = `${Math.floor(x / chunkSize)},${Math.floor(y / chunkSize)},${Math.floor(z / chunkSize)}`;
+    dirtyChunks.add(key);
   }
 
   /** Deposita material en las celdas vacías según ruido y presión del lápiz. */
@@ -108,7 +135,7 @@ class TerrainModificationEngine {
     const operation = this._createNoiseBrushOperation(mapData, center, radius, noiseOptions);
     this._forEachCellInRadius(mapData, center, radius, (x, y, z) => {
       this._applyNoiseBrushCell(mapData, x, y, z, materialId, operation.context);
-    });
+    }, false);
     return { affectedRegion: operation.affectedRegion };
   }
 
@@ -237,22 +264,35 @@ class TerrainModificationEngine {
   }
 
   /** Itera las celdas/vóxeles alcanzados por un radio. */
-  forEachCellInRadius(mapData, center, radius, callback) {
-    this._forEachCellInRadius(mapData, center, radius, callback);
+  forEachCellInRadius(mapData, center, radius, callback, includeDistanceRatio = true) {
+    this._forEachCellInRadius(mapData, center, radius, callback, includeDistanceRatio);
   }
 
-  /** Itera una esfera/círculo y comunica la distancia normalizada al centro. */
-  _forEachCellInRadius(mapData, center, radius, callback) {
+  /** Itera una esfera/círculo y calcula la distancia solo cuando se solicita. */
+  _forEachCellInRadius(mapData, center, radius, callback, includeDistanceRatio = false) {
     const region = this._computeBoundingBox(mapData, center, radius, 0);
-    const context = { center, radius, radiusSq: radius * radius, is3D: this._isMapData3D(mapData), callback };
+    const context = { center, radius, radiusSq: radius * radius, is3D: this._isMapData3D(mapData), callback, includeDistanceRatio };
     this._loopRadiusPlanes(region, context);
   }
 
-  /** Itera un volumen cilíndrico/cápsula alrededor de un segmento. */
-  forEachCellInCapsule(mapData, start, end, radius, callback) {
+  /** Itera una cápsula con proyección de segmento precomputada. */
+  forEachCellInCapsule(mapData, start, end, radius, callback, includeDistanceRatio = true) {
     const bounds = this._computeSegmentBounds(mapData, start, end, radius);
-    const context = { start, end, radius, radiusSq: radius * radius, is3D: this._isMapData3D(mapData), callback };
+    const context = this._createCapsuleContext(start, end, radius, mapData, callback, includeDistanceRatio);
     this._loopRadiusPlanes(bounds, { center: start, radius, radiusSq: Infinity, is3D: context.is3D, callback: (x, y, z) => this._processCapsuleCell(x, y, z, context) });
+  }
+
+  _createCapsuleContext(start, end, radius, mapData, callback, includeDistanceRatio) {
+    const deltaX = end.x - start.x;
+    const deltaY = end.y - start.y;
+    const deltaZ = this._isMapData3D(mapData) ? (end.z ?? 0) - (start.z ?? 0) : 0;
+    return {
+      startX: start.x, startY: start.y, startZ: start.z ?? 0,
+      deltaX, deltaY, deltaZ,
+      lengthSquared: deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ,
+      radius, radiusSquared: radius * radius,
+      is3D: this._isMapData3D(mapData), callback, includeDistanceRatio,
+    };
   }
 
   _computeSegmentBounds(mapData, start, end, radius) {
@@ -268,25 +308,33 @@ class TerrainModificationEngine {
   }
 
   _processCapsuleCell(x, y, z, context) {
-    const ratio = this._getSegmentDistanceRatio(x, y, z, context);
-    if (ratio > 1) return;
+    const distanceSquared = this._getSegmentDistanceSquared(x, y, z, context);
+    if (distanceSquared > context.radiusSquared) return;
+    const ratio = context.includeDistanceRatio
+      ? Math.sqrt(distanceSquared) / Math.max(context.radius, 0.0001)
+      : 0;
     context.callback(x, y, z, ratio);
   }
 
-  _getSegmentDistanceRatio(x, y, z, context) {
-    const closest = this._getClosestSegmentPoint(x, y, z, context.start, context.end, context.is3D);
-    const dx = x - closest.x;
-    const dy = y - closest.y;
-    const dz = context.is3D ? z - closest.z : 0;
-    return Math.sqrt(dx * dx + dy * dy + dz * dz) / Math.max(context.radius, 0.0001);
+  _getSegmentDistanceSquared(x, y, z, context) {
+    const projection = this._getSegmentProjection(x, y, z, context);
+    const dx = x - (context.startX + context.deltaX * projection);
+    const dy = y - (context.startY + context.deltaY * projection);
+    const dz = context.is3D ? z - (context.startZ + context.deltaZ * projection) : 0;
+    return dx * dx + dy * dy + dz * dz;
   }
 
-  _getClosestSegmentPoint(x, y, z, start, end, is3D) {
-    const delta = { x: end.x - start.x, y: end.y - start.y, z: is3D ? (end.z ?? 0) - (start.z ?? 0) : 0 };
-    const lengthSq = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
-    const projection = lengthSq === 0 ? 0 : ((x - start.x) * delta.x + (y - start.y) * delta.y + (is3D ? (z - (start.z ?? 0)) * delta.z : 0)) / lengthSq;
-    const amount = Math.max(0, Math.min(1, projection));
-    return { x: start.x + delta.x * amount, y: start.y + delta.y * amount, z: (start.z ?? 0) + delta.z * amount };
+  _getSegmentProjection(x, y, z, context) {
+    if (context.lengthSquared === 0) return 0;
+    const dot = this._getSegmentDotProduct(x, y, z, context);
+    return Math.max(0, Math.min(1, dot / context.lengthSquared));
+  }
+
+  _getSegmentDotProduct(x, y, z, context) {
+    const dx = x - context.startX;
+    const dy = y - context.startY;
+    const dz = context.is3D ? z - context.startZ : 0;
+    return dx * context.deltaX + dy * context.deltaY + dz * context.deltaZ;
   }
 
   _loopRadiusPlanes(region, context) {
@@ -310,7 +358,9 @@ class TerrainModificationEngine {
   _processRadiusCell(x, y, z, context) {
     const distanceSquared = this._getDistanceSquared(x, y, z, context);
     if (distanceSquared > context.radiusSq) return;
-    const distanceRatio = Math.sqrt(distanceSquared) / Math.max(context.radius, 0.0001);
+    const distanceRatio = context.includeDistanceRatio
+      ? Math.sqrt(distanceSquared) / Math.max(context.radius, 0.0001)
+      : 0;
     context.callback(x, y, z, distanceRatio);
   }
 

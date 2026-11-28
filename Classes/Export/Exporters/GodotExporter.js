@@ -1,8 +1,7 @@
-
-/**
- * GodotExporter.js
- * Exporta mapas 3D como geometría OBJ y materiales MTL.
- */
+/*
+    GodotExporter.js
+    Exporta mapas 3D como geometría OBJ y materiales MTL.
+*/
 class GodotExporter {
 
     static async download(mapData, filename = "procedural-map.godot") {
@@ -38,9 +37,9 @@ class GodotExporter {
         this._downloadFile(mtl, mtlFilename, "text/plain");
     }
 
-    /**
-     * Construye el contenido del archivo OBJ.
-     */
+    /*
+        Construye el contenido del archivo OBJ.
+    */
     static _buildOBJ(geometry, mapData, mtlFilename) {
 
         const output = [];
@@ -98,9 +97,9 @@ class GodotExporter {
         return output.join("\n");
     }
 
-    /**
-     * Construye los materiales MTL.
-     */
+    /*
+        Construye los materiales MTL.
+    */
     static _buildMTL(mapData) {
 
         const output = [];
@@ -127,9 +126,9 @@ class GodotExporter {
         return output.join("\n");
     }
 
-    /**
-     * Descarga un archivo de texto.
-     */
+    /*
+        Descarga un archivo de texto.
+    */
     static _downloadFile(content, filename, mimeType) {
 
         const blob = new Blob([content], { type: mimeType });

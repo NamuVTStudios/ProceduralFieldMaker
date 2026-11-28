@@ -35,14 +35,14 @@ class UI {
     }
 
     _buildFloatingPanels() {
-    this._buildLayerPanel();
-    this._buildExportPanel();
-    this._buildCanvasSizePanel();
-    this._buildWaterLevelPanel();
-    this._buildRegenerationPanel();
-    this._buildNavigationGuide();
-    this._buildWorkspaceDocks();
-}
+        this._buildLayerPanel();
+        this._buildExportPanel();
+        this._buildCanvasSizePanel();
+        this._buildWaterLevelPanel();
+        this._buildRegenerationPanel();
+        this._buildNavigationGuide();
+        this._buildWorkspaceDocks();
+    }
 
     _bindResizeEvents() {
         window.addEventListener('resize', () => this._onResize());
@@ -152,10 +152,16 @@ class UI {
         this.voronoiCellSize = this._createVoronoiCellSizeInput();
         this.voronoiBlend = this._createVoronoiBlendInput();
         this.waterLevelInput = this._createWaterLevelInput();
+        this.presetSelect = this._createTerrainPresetSelect();
+        this.presetSelect.addEventListener('change', () => {
+            this._applyPresetMaterialSelection(this.presetSelect.value, this.generationMaterialInputs);
+        });
     }
 
     _appendGenerationControls(panel) {
         panel.appendChild(this._el('strong', '', 'Generación procedural'));
+        panel.appendChild(this._createLabeledControl('Preset de terreno', this.presetSelect));
+        panel.appendChild(this._createPresetHelp());
         panel.appendChild(this.seedInput);
         panel.appendChild(this._createGenerationHelp());
         panel.appendChild(this.voronoiEnabled.parentElement);
@@ -165,6 +171,83 @@ class UI {
         panel.appendChild(this._buildGenerationMaterialSelection());
         this.generationStatus = this._el('div', 'ui-generation-status');
         panel.appendChild(this.generationStatus);
+    }
+
+    _createTerrainPresetSelect() {
+        const select = this._el('select', 'ui-generation-input ui-terrain-preset-select');
+        const presets = [
+            ['continent', 'Continente · terreno variado'],
+            ['mountains', 'Montañas · cordilleras y picos'],
+            ['islands', 'Islas · 2D superior / 3D'],
+            ['archipelago', 'Archipiélago · muchas islas'],
+            ['desert', 'Desierto · dunas y roca'],
+            ['snowy', 'Nevado · cumbres con nieve'],
+            ['caverns', 'Cavernas · terreno con cuevas'],
+        ];
+        for (const [value, label] of presets) {
+            const option = this._el('option', '', label);
+            option.value = value;
+            select.appendChild(option);
+        }
+        select.value = 'continent';
+        return select;
+    }
+
+    _createPresetHelp() {
+        this.presetHelp = this._el('p', 'ui-generation-help ui-preset-help');
+        this._updatePresetHelp(this.presetSelect.value);
+        this.presetSelect.addEventListener('change', () => this._updatePresetHelp(this.presetSelect.value));
+        return this.presetHelp;
+    }
+
+    _updatePresetHelp(preset) {
+        if (!this.presetHelp) return;
+        const descriptions = {
+            continent: 'Terreno equilibrado con llanuras, elevaciones y distribución de materiales.',
+            mountains: 'Relieve pronunciado, crestas y zonas altas de roca o nieve.',
+            islands: 'Varias islas rodeadas de agua. Disponible en 2D superior y 3D.',
+            archipelago: 'Muchas islas de menor tamaño. Disponible en 2D superior y 3D.',
+            desert: 'Relieve suave con dunas y superficies arenosas.',
+            snowy: 'Cordilleras frías con nieve en las zonas elevadas.',
+            caverns: 'Genera cavidades subterráneas en 2D lateral o 3D.',
+        };
+        this.presetHelp.textContent = descriptions[preset] || descriptions.continent;
+    }
+
+    _getPresetMaterialIds(preset) {
+        return ProceduralMapGenerator.getRecommendedMaterialIds(preset);
+    }
+
+    _applyPresetMaterialSelection(preset, materialInputs = this.generationMaterialInputs) {
+        const recommendedIds = new Set(this._getPresetMaterialIds(preset));
+        for (const [id, input] of materialInputs || []) {
+            input.checked = recommendedIds.has(id);
+        }
+    }
+
+    _applyRecommendedGenerationMaterials() {
+        this._applyPresetMaterialSelection(this.presetSelect.value, this.generationMaterialInputs);
+    }
+
+    _applyRecommendedRegenerationMaterials() {
+        this._applyPresetMaterialSelection(this.regenerationPresetSelect.value, this.regenerationMaterialInputs);
+    }
+
+    _applyMaterialSelectionPreset(materialIds, materialInputs) {
+        const selectedIds = new Set((materialIds || []).map(Number));
+        for (const [id, input] of materialInputs || []) {
+            input.checked = materialIds === null || selectedIds.has(id);
+        }
+    }
+
+    _isPresetCompatible(preset, mode, view) {
+        if (['islands', 'archipelago'].includes(preset)) {
+            return mode === '3d' || (mode === '2d' && view === 'top');
+        }
+        if (preset === 'caverns') {
+            return mode === '3d' || (mode === '2d' && view === 'side');
+        }
+        return true;
     }
 
     _createGenerationHelp() {
@@ -212,6 +295,8 @@ class UI {
         this.generationMaterialInputs.clear();
         for (const material of createDefaultMaterials()) this._appendGenerationMaterial(group, material);
         this._appendGenerationMaterialPresets(group);
+        this._appendGenerationMaterialHelp(group);
+        this._applyRecommendedGenerationMaterials();
         return group;
     }
 
@@ -219,7 +304,7 @@ class UI {
         const label = this._el('label', 'ui-generation-material-option');
         const input = this._el('input');
         input.type = 'checkbox';
-        input.checked = true;
+        input.checked = false;
         input.value = String(material.id);
         input.dataset.materialId = String(material.id);
         const swatch = this._el('span', 'ui-generation-material-swatch');
@@ -233,10 +318,18 @@ class UI {
 
     _appendGenerationMaterialPresets(group) {
         const controls = this._el('div', 'ui-generation-presets');
-        this._appendMaterialPresetButton(controls, 'Terreno básico', [1, 2, 3]);
+        this._appendMaterialPresetButton(controls, 'Recomendados', 'recommended');
         this._appendMaterialPresetButton(controls, 'Todos', null);
         this._appendMaterialPresetButton(controls, 'Ninguno', []);
         group.appendChild(controls);
+    }
+
+    _appendGenerationMaterialHelp(group) {
+        group.appendChild(this._el(
+            'p',
+            'ui-generation-help',
+            'Cada preset selecciona sus materiales recomendados. Podés personalizar la selección después.'
+        ));
     }
 
     _appendMaterialPresetButton(container, label, materialIds) {
@@ -247,14 +340,12 @@ class UI {
     }
 
     _applyGenerationMaterialPreset(materialIds) {
-        if (materialIds === null) return this._setAllGenerationMaterials(true);
-        for (const [id, input] of this.generationMaterialInputs) {
-            input.checked = materialIds.includes(id);
-        }
+        if (materialIds === 'recommended') return this._applyRecommendedGenerationMaterials();
+        this._applyMaterialSelectionPreset(materialIds, this.generationMaterialInputs);
     }
 
     _setAllGenerationMaterials(enabled) {
-        for (const input of this.generationMaterialInputs.values()) input.checked = enabled;
+        this._applyMaterialSelectionPreset(enabled ? null : [], this.generationMaterialInputs);
     }
 
     _getSelectedGenerationMaterialIds() {
@@ -311,10 +402,13 @@ class UI {
         return wrapper;
     }
 
-    _readGenerationOptions(view) {
+    _readGenerationOptions(view, mode) {
         const seed = this.seedInput.value.trim();
+        const preset = this.presetSelect.value || 'continent';
         return {
             view,
+            preset,
+            caves: preset === 'caverns',
             ...(seed ? { seed } : {}),
             materialIds: this._getSelectedGenerationMaterialIds(),
             voronoi: this.voronoiEnabled.checked,
@@ -324,7 +418,7 @@ class UI {
         };
     }
 
-    
+
     _createModeOptions() {
         const options = this._el('div', 'ui-menu-options');
 
@@ -358,7 +452,7 @@ class UI {
     }
 
 
-   
+
     _buildModeButton(mode, title, description, view = null) {
         const button = this._el('button', 'ui-mode-button');
         button.type = 'button';
@@ -366,8 +460,8 @@ class UI {
         this._appendModeButtonLabels(button, title, description);
 
         button.addEventListener('click', () => {
-        this._startProject(mode, view);
-    });
+            this._startProject(mode, view);
+        });
 
         return button;
     }
@@ -861,71 +955,71 @@ class UI {
     }
 
     _refreshWaterLevelPanel() {
-    if (!this.waterLevelPanel) return;
+        if (!this.waterLevelPanel) return;
 
-    const hasProject = this.appManager.hasProject();
-    const is3D = this.appManager.mode === '3d';
-    const is2DSide =
-        this.appManager.mode === '2d' &&
-        this.appManager.mapData?.generation?.view !== 'top';
+        const hasProject = this.appManager.hasProject();
+        const is3D = this.appManager.mode === '3d';
+        const is2DSide =
+            this.appManager.mode === '2d' &&
+            this.appManager.mapData?.generation?.view !== 'top';
 
-    const shouldShow = hasProject && (is3D || is2DSide);
+        const shouldShow = hasProject && (is3D || is2DSide);
 
-    this.waterLevelPanel.classList.toggle(
-        'ui-hidden',
-        !shouldShow
-    );
+        this.waterLevelPanel.classList.toggle(
+            'ui-hidden',
+            !shouldShow
+        );
 
-    if (!shouldShow) return;
+        if (!shouldShow) return;
 
-    const ratio =
-        this.appManager.mapData?.generation?.waterLevelRatio ?? 0.65;
+        const ratio =
+            this.appManager.mapData?.generation?.waterLevelRatio ?? 0.65;
 
-    const percentage = Math.round(ratio * 100);
+        const percentage = Math.round(ratio * 100);
 
-    this.waterLevelSlider.value = String(
-        Math.max(5, Math.min(95, percentage))
-    );
+        this.waterLevelSlider.value = String(
+            Math.max(5, Math.min(95, percentage))
+        );
 
-    this.waterLevelPanelValue.textContent =
-        `${this.waterLevelSlider.value}%`;
+        this.waterLevelPanelValue.textContent =
+            `${this.waterLevelSlider.value}%`;
 
-    this.waterLevelStatus.textContent = '';
-}
-
-_applyWaterLevelFromPanel() {
-    const manager = this.appManager.mapLayerManager;
-
-    if (!manager || !this.appManager.hasProject()) return;
-
-    const ratio = Number(this.waterLevelSlider.value) / 100;
-
-    try {
-        const changed = manager.setWaterLevel(ratio);
-
-        if (!changed) {
-            this.waterLevelStatus.textContent =
-                'No se pudo modificar el nivel del agua.';
-            this.waterLevelStatus.classList.add('is-error');
-            return;
-        }
-
-        this.waterLevelStatus.classList.remove('is-error');
-        this.waterLevelStatus.textContent =
-            'Nivel del agua actualizado.';
-
-        this.refreshHistoryControls();
-        this.refreshLayerPanel();
-
-    } catch (error) {
-        console.error('Error al modificar el nivel del agua:', error);
-
-        this.waterLevelStatus.textContent =
-            error.message || 'Ocurrió un error al aplicar el nivel.';
-
-        this.waterLevelStatus.classList.add('is-error');
+        this.waterLevelStatus.textContent = '';
     }
-}
+
+    _applyWaterLevelFromPanel() {
+        const manager = this.appManager.mapLayerManager;
+
+        if (!manager || !this.appManager.hasProject()) return;
+
+        const ratio = Number(this.waterLevelSlider.value) / 100;
+
+        try {
+            const changed = manager.setWaterLevel(ratio);
+
+            if (!changed) {
+                this.waterLevelStatus.textContent =
+                    'No se pudo modificar el nivel del agua.';
+                this.waterLevelStatus.classList.add('is-error');
+                return;
+            }
+
+            this.waterLevelStatus.classList.remove('is-error');
+            this.waterLevelStatus.textContent =
+                'Nivel del agua actualizado.';
+
+            this.refreshHistoryControls();
+            this.refreshLayerPanel();
+
+        } catch (error) {
+            console.error('Error al modificar el nivel del agua:', error);
+
+            this.waterLevelStatus.textContent =
+                error.message || 'Ocurrió un error al aplicar el nivel.';
+
+            this.waterLevelStatus.classList.add('is-error');
+        }
+    }
 
     _buildWorkspaceDocks() {
         this._buildCanvasSizeDock();
@@ -944,41 +1038,41 @@ _applyWaterLevelFromPanel() {
     }
 
     _buildProjectActionsDock() {
-    this.projectActionsDock = this._el('div', 'ui-project-actions-dock ui-hidden');
+        this.projectActionsDock = this._el('div', 'ui-project-actions-dock ui-hidden');
 
-    this.importInput = this._createProjectImportInput();
+        this.importInput = this._createProjectImportInput();
 
-    this.importButton = this._appendActionButton(
-        this.projectActionsDock,
-        '↑ Importar',
-        'ui-action-button ui-dock-button ui-import-toggle',
-        () => this.importInput.click(),
-    );
+        this.importButton = this._appendActionButton(
+            this.projectActionsDock,
+            '↑ Importar',
+            'ui-action-button ui-dock-button ui-import-toggle',
+            () => this.importInput.click(),
+        );
 
-    this.importButton.title = 'Importar un mapa JSON exportado previamente desde Procedural Field Maker.';
+        this.importButton.title = 'Importar un mapa JSON exportado previamente desde Procedural Field Maker.';
 
-    this.exportDockButton = this._appendActionButton(
-        this.projectActionsDock,
-        '↓ Exportar',
-        'ui-action-button ui-dock-button ui-export-toggle',
-        () => this.toggleExportPanel(),
-    );
+        this.exportDockButton = this._appendActionButton(
+            this.projectActionsDock,
+            '↓ Exportar',
+            'ui-action-button ui-dock-button ui-export-toggle',
+            () => this.toggleExportPanel(),
+        );
 
-    this.regenerationDockButton = this._appendActionButton(
-        this.projectActionsDock,
-        '↻ Regenerar',
-        'ui-action-button ui-dock-button ui-regeneration-toggle',
-        () => this.toggleRegenerationPanel(),
-    );
+        this.regenerationDockButton = this._appendActionButton(
+            this.projectActionsDock,
+            '↻ Regenerar',
+            'ui-action-button ui-dock-button ui-regeneration-toggle',
+            () => this.toggleRegenerationPanel(),
+        );
 
-    this.regenerationDockButton.title = 'Cambiar los parámetros y generar un terreno nuevo.';
+        this.regenerationDockButton.title = 'Cambiar los parámetros y generar un terreno nuevo.';
 
-    this.importStatus = this._el('span', 'ui-import-status');
-    this.projectActionsDock.appendChild(this.importStatus);
+        this.importStatus = this._el('span', 'ui-import-status');
+        this.projectActionsDock.appendChild(this.importStatus);
 
-    this.root.appendChild(this.projectActionsDock);
-    this.root.appendChild(this.importInput);
-}
+        this.root.appendChild(this.projectActionsDock);
+        this.root.appendChild(this.importInput);
+    }
 
     _createProjectImportInput() {
         const input = this._el('input', 'ui-project-import-input');
@@ -1014,10 +1108,10 @@ _applyWaterLevelFromPanel() {
     }
 
     _closeTransientPanels() {
-    this.exportPanel.classList.add('force-hidden', 'ui-hidden');
-    this.canvasSizePanel.classList.add('force-hidden', 'ui-hidden');
-    this.regenerationPanel.classList.add('force-hidden', 'ui-hidden');
-}
+        this.exportPanel.classList.add('force-hidden', 'ui-hidden');
+        this.canvasSizePanel.classList.add('force-hidden', 'ui-hidden');
+        this.regenerationPanel.classList.add('force-hidden', 'ui-hidden');
+    }
 
     _setImportStatus(message, isError = false) {
         this.importStatus.textContent = message;
@@ -1136,115 +1230,118 @@ _applyWaterLevelFromPanel() {
     }
 
     _buildRegenerationPanel() {
-    this.regenerationPanel = this._el(
-        'aside',
-        'ui-export-panel ui-regeneration-panel ui-hidden force-hidden'
-    );
+        this.regenerationPanel = this._el(
+            'aside',
+            'ui-export-panel ui-regeneration-panel ui-hidden force-hidden'
+        );
 
-    this._buildRegenerationPanelHeader(this.regenerationPanel);
-    this._buildRegenerationPanelControls(this.regenerationPanel);
+        this._buildRegenerationPanelHeader(this.regenerationPanel);
+        this._buildRegenerationPanelControls(this.regenerationPanel);
 
-    this.root.appendChild(this.regenerationPanel);
-}
+        this.root.appendChild(this.regenerationPanel);
+    }
 
-_buildRegenerationPanelHeader(panel) {
-    const header = this._el('div', 'ui-export-panel-header');
+    _buildRegenerationPanelHeader(panel) {
+        const header = this._el('div', 'ui-export-panel-header');
 
-    header.appendChild(
-        this._el('strong', '', 'Regenerar terreno')
-    );
+        header.appendChild(
+            this._el('strong', '', 'Regenerar terreno')
+        );
 
-    this._appendActionButton(
-        header,
-        '×',
-        'ui-layer-close',
-        () => this.toggleRegenerationPanel(false)
-    );
+        this._appendActionButton(
+            header,
+            '×',
+            'ui-layer-close',
+            () => this.toggleRegenerationPanel(false)
+        );
 
-    panel.appendChild(header);
-}
+        panel.appendChild(header);
+    }
 
-_buildRegenerationPanelControls(panel) {
-    this.regenerationSeedInput = this._createSeedInput();
-    this.regenerationVoronoiEnabled = this._createVoronoiToggle();
-    this.regenerationVoronoiCellSize = this._createVoronoiCellSizeInput();
-    this.regenerationVoronoiBlend = this._createVoronoiBlendInput();
-    this.regenerationWaterLevel = this._createWaterLevelInput();
+    _buildRegenerationPanelControls(panel) {
+        this.regenerationPresetSelect = this._createTerrainPresetSelect();
+        this.regenerationSeedInput = this._createSeedInput();
+        this.regenerationVoronoiEnabled = this._createVoronoiToggle();
+        this.regenerationVoronoiCellSize = this._createVoronoiCellSizeInput();
+        this.regenerationVoronoiBlend = this._createVoronoiBlendInput();
+        this.regenerationWaterLevel = this._createWaterLevelInput();
 
-    panel.appendChild(this.regenerationSeedInput);
-    panel.appendChild(this._createGenerationHelp());
+        panel.appendChild(this._createLabeledControl('Preset de terreno', this.regenerationPresetSelect));
+        panel.appendChild(this.regenerationSeedInput);
+        panel.appendChild(this._createGenerationHelp());
 
-    panel.appendChild(
-        this.regenerationVoronoiEnabled.parentElement
-    );
+        panel.appendChild(
+            this.regenerationVoronoiEnabled.parentElement
+        );
 
-    panel.appendChild(
-        this._createLabeledControl(
-            'Tamaño de celdas Voronoi',
-            this.regenerationVoronoiCellSize
-        )
-    );
+        panel.appendChild(
+            this._createLabeledControl(
+                'Tamaño de celdas Voronoi',
+                this.regenerationVoronoiCellSize
+            )
+        );
 
-    panel.appendChild(
-        this._createLabeledControl(
-            'Influencia Voronoi',
-            this.regenerationVoronoiBlend
-        )
-    );
+        panel.appendChild(
+            this._createLabeledControl(
+                'Influencia Voronoi',
+                this.regenerationVoronoiBlend
+            )
+        );
 
-    panel.appendChild(
-        this._createRegenerationWaterLevelControl()
-    );
+        panel.appendChild(
+            this._createRegenerationWaterLevelControl()
+        );
 
-    panel.appendChild(
-        this._buildRegenerationMaterialSelection()
-    );
+        panel.appendChild(this._buildRegenerationMaterialSelection());
+        this.regenerationPresetSelect.addEventListener('change', () => {
+            this._applyRecommendedRegenerationMaterials();
+        });
 
-    this.regenerationStatus = this._el(
-        'p',
-        'ui-export-status'
-    );
+        this.regenerationStatus = this._el(
+            'p',
+            'ui-export-status'
+        );
 
-    panel.appendChild(this.regenerationStatus);
+        panel.appendChild(this.regenerationStatus);
 
-    this.regenerationApplyButton = this._appendActionButton(
-        panel,
-        'Regenerar mapa',
-        'ui-action-button ui-primary-action',
-        () => this._confirmRegeneration()
-    );
-}
+        this.regenerationApplyButton = this._appendActionButton(
+            panel,
+            'Regenerar mapa',
+            'ui-action-button ui-primary-action',
+            () => this._confirmRegeneration()
+        );
+    }
 
-_createRegenerationWaterLevelControl() {
-    const wrapper = this._el(
-        'label',
-        'ui-generation-control ui-water-level-control'
-    );
+    _createRegenerationWaterLevelControl() {
+        const wrapper = this._el(
+            'label',
+            'ui-generation-control ui-water-level-control'
+        );
 
-    wrapper.appendChild(
-        this._el('span', '', 'Nivel del agua · lateral y 3D')
-    );
+        wrapper.appendChild(
+            this._el('span', '', 'Nivel del agua · lateral y 3D')
+        );
 
-    const row = this._el('div', 'ui-generation-range-row');
+        const row = this._el('div', 'ui-generation-range-row');
 
-    this.regenerationWaterLevelValue = this._el(
-        'output',
-        'ui-generation-value',
-        '65%'
-    );
+        this.regenerationWaterLevelValue = this._el(
+            'output',
+            'ui-generation-value',
+            '65%'
+        );
 
-    row.appendChild(this.regenerationWaterLevel);
-    row.appendChild(this.regenerationWaterLevelValue);
+        row.appendChild(this.regenerationWaterLevel);
+        row.appendChild(this.regenerationWaterLevelValue);
 
-    this.regenerationWaterLevel.addEventListener('input', () => {
-        this.regenerationWaterLevelValue.textContent =
-            `${Math.round(Number(this.regenerationWaterLevel.value) * 100)}%`;
-    });
+        this.regenerationWaterLevel.addEventListener('input', () => {
+            this.regenerationWaterLevelValue.textContent =
+                `${Math.round(Number(this.regenerationWaterLevel.value) * 100)}%`;
+        });
 
-    wrapper.appendChild(row);
+        wrapper.appendChild(row);
 
-    return wrapper;
-}
+        return wrapper;
+    }
 
     _buildExportPanelHeader(panel) {
         const header = this._el('div', 'ui-export-panel-header');
@@ -1481,7 +1578,7 @@ _createRegenerationWaterLevelControl() {
 
     _syncLayerSelectionStatus() {
         const count = this.appManager.mapLayerManager.getSelectedLayers().length;
-        this.layerSelectionStatus.textContent = `${count} capa(s) seleccionada(s) · Mover actúa sobre todas` ;
+        this.layerSelectionStatus.textContent = `${count} capa(s) seleccionada(s) · Mover actúa sobre todas`;
     }
 
     _selectAllLayers() {
@@ -1818,8 +1915,8 @@ _createRegenerationWaterLevelControl() {
         this.canvasSizeDock.classList.toggle('ui-hidden', !isVisible);
         this.projectActionsDock.classList.toggle('ui-hidden', !isVisible);
         this.regenerationPanel.classList.toggle('ui-hidden', !isVisible || this.regenerationPanel.classList.contains('force-hidden')
-);
-        
+        );
+
     }
 
     _syncActiveViewport() {
@@ -1828,21 +1925,29 @@ _createRegenerationWaterLevelControl() {
         this.renderCanvas3D.classList.toggle('ui-hidden', mode !== '3d');
     }
 
-    
+
     _startProject(mode, view = null) {
-        const options = this._readGenerationOptions(view);
+        const options = this._readGenerationOptions(view, mode);
+        if (!this._isPresetCompatible(options.preset, mode, view)) {
+            this.generationStatus.textContent = 'Ese preset no es compatible con la vista seleccionada. Islas y archipiélago requieren 2D superior o 3D; cavernas requieren 2D lateral o 3D.';
+            return;
+        }
         if (!this._validateGenerationOptions(options)) return;
         this.appManager.newProject(mode, options);
         this.showWorkspace();
     }
 
     _validateGenerationOptions(options) {
-        if (options.materialIds.length > 0) {
-            this.generationStatus.textContent = '';
-            return true;
+        if (options.materialIds.length === 0) {
+            this.generationStatus.textContent = 'Seleccioná al menos un material para generar el terreno.';
+            return false;
         }
-        this.generationStatus.textContent = 'Seleccioná al menos un material para generar el terreno.';
-        return false;
+        if (!options.materialIds.some(materialId => materialId !== 4)) {
+            this.generationStatus.textContent = 'Seleccioná al menos un material sólido además del agua.';
+            return false;
+        }
+        this.generationStatus.textContent = '';
+        return true;
     }
 
 
@@ -1880,152 +1985,164 @@ _createRegenerationWaterLevelControl() {
     }
 
     _readRegenerationOptions() {
-    const seed = this.regenerationSeedInput.value.trim();
+        const seed = this.regenerationSeedInput.value.trim();
 
-    return {
-        view: this.appManager.mapData?.generation?.view ?? null,
-        ...(seed ? { seed } : {}),
-        materialIds: this._getRegenerationMaterialIds(),
-        voronoi: this.regenerationVoronoiEnabled.checked,
-        voronoiCellSize:
-            Number(this.regenerationVoronoiCellSize.value) || 16,
-        voronoiBlend:
-            Number(this.regenerationVoronoiBlend.value),
-        waterLevelRatio:
-            Number(this.regenerationWaterLevel.value),
-    };
-}
+        const preset = this.regenerationPresetSelect.value || 'continent';
+        return {
+            view: this.appManager.mapData?.generation?.view ?? null,
+            preset,
+            caves: preset === 'caverns',
+            ...(seed ? { seed } : {}),
+            materialIds: this._getRegenerationMaterialIds(),
+            voronoi: this.regenerationVoronoiEnabled.checked,
+            voronoiCellSize:
+                Number(this.regenerationVoronoiCellSize.value) || 16,
+            voronoiBlend:
+                Number(this.regenerationVoronoiBlend.value),
+            waterLevelRatio:
+                Number(this.regenerationWaterLevel.value),
+        };
+    }
 
-_validateRegenerationOptions(options) {
-    if (options.materialIds.length > 0) {
+    _validateRegenerationOptions(options) {
+        const currentView = this.appManager.mapData?.generation?.view ?? null;
+        if (!this._isPresetCompatible(options.preset, this.appManager.mode, currentView)) {
+            this.regenerationStatus.textContent = 'Ese preset no es compatible con la vista actual.';
+            this.regenerationStatus.classList.add('is-error');
+            return false;
+        }
+        if (options.materialIds.length === 0) {
+            this.regenerationStatus.textContent = 'Seleccioná al menos un material para generar el terreno.';
+            this.regenerationStatus.classList.add('is-error');
+            return false;
+        }
+        if (!options.materialIds.some(materialId => materialId !== 4)) {
+            this.regenerationStatus.textContent = 'Seleccioná al menos un material sólido además del agua.';
+            this.regenerationStatus.classList.add('is-error');
+            return false;
+        }
         this.regenerationStatus.textContent = '';
         this.regenerationStatus.classList.remove('is-error');
         return true;
     }
 
-    this.regenerationStatus.textContent =
-        'Seleccioná al menos un material para generar el terreno.';
+    toggleRegenerationPanel(forceState) {
+        const isVisible = forceState ??
+            this.regenerationPanel.classList.contains('ui-hidden');
 
-    this.regenerationStatus.classList.add('is-error');
+        this.regenerationPanel.classList.toggle(
+            'force-hidden',
+            !isVisible
+        );
 
-    return false;
-}
+        this.regenerationPanel.classList.toggle(
+            'ui-hidden',
+            !isVisible
+        );
 
-toggleRegenerationPanel(forceState) {
-    const isVisible = forceState ??
-        this.regenerationPanel.classList.contains('ui-hidden');
+        if (!isVisible) return;
+        this.regenerationPresetSelect.value = this.appManager.mapData?.generation?.preset || 'continent';
+        this._restoreRegenerationMaterialSelection();
 
-    this.regenerationPanel.classList.toggle(
-        'force-hidden',
-        !isVisible
-    );
+        this.toggleExportPanel(false);
+        this.toggleCanvasSizePanel(false);
+        this.toggleLayerPanel(false);
 
-    this.regenerationPanel.classList.toggle(
-        'ui-hidden',
-        !isVisible
-    );
-
-    if (!isVisible) return;
-
-    this.toggleExportPanel(false);
-    this.toggleCanvasSizePanel(false);
-    this.toggleLayerPanel(false);
-
-    this.navigationGuide.classList.add('ui-hidden');
-}
-
-_confirmRegeneration() {
-    if (!this.appManager.hasProject()) {
-        this.regenerationStatus.textContent =
-            'No hay ningún proyecto abierto.';
-
-        return;
+        this.navigationGuide.classList.add('ui-hidden');
     }
 
-    const options = this._readRegenerationOptions();
-
-    if (!this._validateRegenerationOptions(options)) return;
-
-    const confirmed = window.confirm(
-        '¿Regenerar el terreno?\n\n' +
-        'Se reemplazará completamente el mapa actual. ' +
-        'Se perderán las modificaciones manuales, las capas adicionales ' +
-        'y los cambios realizados.\n\n' +
-        'Las dimensiones actuales se conservarán.'
-    );
-
-    if (!confirmed) return;
-
-    this._executeRegeneration(options);
-}
-
-_executeRegeneration(options) {
-    this.regenerationApplyButton.disabled = true;
-    this.regenerationApplyButton.textContent = 'Regenerando…';
-
-    try {
-        this.appManager.regenerateProject(options);
-
-        this.toggleRegenerationPanel(false);
-        this.showWorkspace();
-
-    } catch (error) {
-        console.error('Error al regenerar el terreno:', error);
-
-        this.regenerationStatus.textContent =
-            error.message || 'No se pudo regenerar el terreno.';
-
-        this.regenerationStatus.classList.add('is-error');
-
-    } finally {
-        this.regenerationApplyButton.disabled = false;
-        this.regenerationApplyButton.textContent = 'Regenerar mapa';
+    _restoreRegenerationMaterialSelection() {
+        const storedIds = this.appManager.mapData?.generation?.materialIds;
+        if (Array.isArray(storedIds) && storedIds.length > 0) {
+            this._applyMaterialSelectionPreset(storedIds, this.regenerationMaterialInputs);
+            return;
+        }
+        this._applyRecommendedRegenerationMaterials();
     }
-}
 
-_buildRegenerationMaterialSelection() {
-    this.regenerationMaterialInputs = new Map();
+    _confirmRegeneration() {
+        if (!this.appManager.hasProject()) {
+            this.regenerationStatus.textContent = 'No hay ningún proyecto abierto.';
+            return;
+        }
+        const options = this._readRegenerationOptions();
+        if (!this._validateRegenerationOptions(options)) return;
+        const confirmed = window.confirm(
+            '¿Regenerar el terreno?\n\n' +
+            'Se reemplazará completamente el mapa actual. ' +
+            'Se perderán las modificaciones manuales, las capas adicionales ' +
+            'y los cambios realizados.\n\n' +
+            'Las dimensiones actuales se conservarán.'
+        );
+        if (!confirmed) return;
+        this._executeRegeneration(options);
+    }
 
-    const container = this._el(
-        'div',
-        'ui-generation-materials'
-    );
+    _executeRegeneration(options) {
+        this.regenerationApplyButton.disabled = true;
+        this.regenerationApplyButton.textContent = 'Regenerando…';
+        try {
+            this.appManager.regenerateProject(options);
+            this.toggleRegenerationPanel(false);
+            this.showWorkspace();
+        } catch (error) {
+            console.error('Error al regenerar el terreno:', error);
+            this.regenerationStatus.textContent = error.message || 'No se pudo regenerar el terreno.';
+            this.regenerationStatus.classList.add('is-error');
+        } finally {
+            this.regenerationApplyButton.disabled = false;
+            this.regenerationApplyButton.textContent = 'Regenerar mapa';
+        }
+    }
 
-    container.appendChild(
-        this._el('strong', '', 'Materiales a generar')
-    );
+    _buildRegenerationMaterialSelection() {
+        this.regenerationMaterialInputs = new Map();
+        const container = this._el('div', 'ui-generation-materials');
+        container.appendChild(this._el('strong', '', 'Materiales a generar'));
+        container.appendChild(this._el(
+            'p',
+            'ui-generation-help',
+            'Al elegir un preset se seleccionan sus materiales recomendados. Podés personalizarlos antes de regenerar.'
+        ));
+        const materials = createDefaultMaterials();
+        for (const material of materials) this._appendRegenerationMaterial(container, material);
+        this._appendRegenerationMaterialPresets(container);
+        this._applyRecommendedRegenerationMaterials();
+        return container;
+    }
 
-    const materials = createDefaultMaterials();
-
-    for (const material of materials) {
+    _appendRegenerationMaterial(container, material) {
         const label = this._el('label', 'ui-material-option');
         const checkbox = this._el('input');
-
         checkbox.type = 'checkbox';
-        checkbox.value = material.id;
-        checkbox.checked = true;
-
+        checkbox.checked = false;
+        checkbox.value = String(material.id);
         label.appendChild(checkbox);
-        label.appendChild(
-            this._el('span', '', material.name)
-        );
-
+        label.appendChild(this._el('span', '', material.name));
         container.appendChild(label);
-
-        this.regenerationMaterialInputs.set(
-            material.id,
-            checkbox
-        );
+        this.regenerationMaterialInputs.set(material.id, checkbox);
     }
 
-    return container;
-}
+    _appendRegenerationMaterialPresets(container) {
+        const controls = this._el('div', 'ui-generation-presets');
+        this._appendRegenerationMaterialButton(controls, 'Recomendados', () => this._applyRecommendedRegenerationMaterials());
+        this._appendRegenerationMaterialButton(controls, 'Todos', () => this._applyMaterialSelectionPreset(null, this.regenerationMaterialInputs));
+        this._appendRegenerationMaterialButton(controls, 'Ninguno', () => this._applyMaterialSelectionPreset([], this.regenerationMaterialInputs));
+        container.appendChild(controls);
+    }
 
-_getRegenerationMaterialIds() {
-    return Array.from(this.regenerationMaterialInputs.entries())
-        .filter(([materialId, checkbox]) => checkbox.checked)
-        .map(([materialId]) => Number(materialId));
-}
+    _appendRegenerationMaterialButton(container, label, onClick) {
+        const button = this._el('button', 'ui-generation-all-materials', label);
+        button.type = 'button';
+        button.addEventListener('click', onClick);
+        container.appendChild(button);
+    }
+
+    _getRegenerationMaterialIds() {
+        return Array.from(this.regenerationMaterialInputs.entries())
+            .filter(([, checkbox]) => checkbox.checked)
+            .map(([materialId]) => Number(materialId));
+    }
 
 
 }

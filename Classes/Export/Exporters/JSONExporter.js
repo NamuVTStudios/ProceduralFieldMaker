@@ -1,13 +1,12 @@
-
-/**
- * JSONExporter.js
- * Exporta mapas 2D y 3D al formato JSON.
- */
+/*
+    JSONExporter.js
+    Exporta mapas 2D y 3D al formato JSON.
+*/
 class JSONExporter {
 
-    /**
-     * Convierte los datos del mapa en un objeto exportable.
-     */
+    /*
+        Convierte los datos del mapa en un objeto exportable.
+    */
     static serialize(mapData) {
         if (!mapData) {
             throw new TypeError("No hay datos de mapa para exportar.");
@@ -55,9 +54,9 @@ class JSONExporter {
         throw new TypeError("Tipo de mapa no compatible.");
     }
 
-    /**
-     * Descarga los datos del mapa como archivo JSON.
-     */
+    /*
+        Descarga los datos del mapa como archivo JSON.
+    */
     static download(mapData, filename = "procedural-map.json") {
         const exportData = this.serialize(mapData);
 

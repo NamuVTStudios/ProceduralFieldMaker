@@ -1,13 +1,12 @@
-
-/**
- * PNGExporter.js
- * Exporta mapas 2D como imágenes PNG.
- */
+/*
+    PNGExporter.js
+    Exporta mapas 2D como imágenes PNG.
+*/
 class PNGExporter {
 
-    /**
-     * Convierte los datos del mapa en una imagen PNG.
-     */
+    /*
+        Convierte los datos del mapa en una imagen PNG.
+    */
     static export2D(mapData, filename = "procedural-map.png") {
         if (!mapData || !mapData.cells) {
             throw new TypeError("Los datos del mapa 2D no son válidos.");
@@ -37,9 +36,9 @@ class PNGExporter {
         return this._downloadCanvas(canvas, filename, "No se pudo generar la imagen PNG.");
     }
 
-/**
- * Genera un heightmap PNG a partir de un mapa 3D.
- */
+    /*
+        Genera un heightmap PNG a partir de un mapa 3D.
+    */
     static exportHeightmap3D(mapData, filename = "procedural-heightmap.png") {
         if (!mapData || !mapData.voxels) {
             throw new TypeError("Los datos del mapa 3D no son válidos.");
@@ -95,7 +94,6 @@ class PNGExporter {
         return this._downloadCanvas(canvas, filename, "No se pudo generar el heightmap.");
     }
 
-
     static _writePixel(data, pixelIndex, materials, materialId) {
         const offset = pixelIndex * 4;
         const color = this._getMaterialColor(materials, materialId);
@@ -135,13 +133,9 @@ class PNGExporter {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    /**
-     * Obtiene el color RGB correspondiente a un material.
-     */
-    
-/**
- * Obtiene el color RGB correspondiente a un material.
- */
+    /*
+        Obtiene el color RGB correspondiente a un material.
+    */
     static _getMaterialColor(materials, materialId) {
 
         // El identificador 0 representa aire.
@@ -171,22 +165,21 @@ class PNGExporter {
         };
     }
 
-
-    /**
-     * Descarga el mapa en el formato PNG.
-     */
+    /*
+        Descarga el mapa en el formato PNG.
+    */
     static download(mapData, filename = null) {
 
-    if (mapData?.voxels) {
-        return this.exportHeightmap3D(
+        if (mapData?.voxels) {
+            return this.exportHeightmap3D(
+                mapData,
+                filename || "procedural-heightmap.png"
+            );
+        }
+
+        return this.export2D(
             mapData,
-            filename || "procedural-heightmap.png"
+            filename || "procedural-map.png"
         );
     }
-
-    return this.export2D(
-        mapData,
-        filename || "procedural-map.png"
-    );
-}
 }

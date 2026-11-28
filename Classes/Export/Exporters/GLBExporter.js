@@ -1,13 +1,12 @@
-
-/**
- * GLBExporter.js
- * Exporta mapas 3D al formato GLB utilizando Babylon.js.
- */
+/*
+    GLBExporter.js
+    Exporta mapas 3D al formato GLB utilizando Babylon.js.
+*/
 class GLBExporter {
 
-    /**
-     * Construye y descarga el modelo GLB.
-     */
+    /*
+        Construye y descarga el modelo GLB.
+    */
     static async download(mapData, filename = "procedural-map.glb") {
 
         if (!mapData || !mapData.voxels) {
@@ -64,9 +63,9 @@ class GLBExporter {
         }
     }
 
-    /**
-     * Crea una malla Babylon.js a partir de la geometría de voxels.
-     */
+    /*
+        Crea una malla Babylon.js a partir de la geometría de voxels.
+    */
     static _createMesh(scene, meshData, materialInfo) {
 
         const mesh = new BABYLON.Mesh(
@@ -102,4 +101,3 @@ class GLBExporter {
     }
     
 }
-

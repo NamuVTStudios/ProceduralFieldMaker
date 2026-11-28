@@ -9,6 +9,8 @@ class Brush extends Tools {
   }
 
   onPointerDown(event, coordinates) {
+    if (!coordinates) return;
+    this.beginToolStroke('Pincel');
     this.isDrawing = true;
     this._applyAt(coordinates);
   }
@@ -20,6 +22,7 @@ class Brush extends Tools {
 
   onPointerUp() {
     this.isDrawing = false;
+    this.endToolStroke();
   }
 
   _applyAt(coordinates) {
@@ -39,7 +42,7 @@ class Brush extends Tools {
     const result = this.appManager.destructionEngine.applyBrush(
       context.mapData, context.center, this.radius, this.selectedMaterialId,
     );
-    if (result.affectedRegion) this.commitToolChanges();
+    if (result.changedCount > 0) this.commitToolChanges(true, result.dirtyChunks);
   }
 
   _normalizeCenter(coordinates) {

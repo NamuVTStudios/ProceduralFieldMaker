@@ -1,13 +1,12 @@
-
-/**
- * ExportRegistry.js
- * Registra y coordina los diferentes exportadores.
- */
+/*
+    ExportRegistry.js
+    Registra y coordina los diferentes exportadores.
+*/
 class ExportRegistry {
 
-    /**
-     * Registra un exportador para un formato determinado.
-     */
+    /*
+        Registra un exportador para un formato determinado.
+    */
     static register(format, exporterClass) {
         if (!format || !exporterClass) {
             throw new TypeError("Formato o exportador inválido.");
@@ -20,9 +19,9 @@ class ExportRegistry {
         this.exporters[format.toLowerCase()] = exporterClass;
     }
 
-    /**
-     * Obtiene el exportador correspondiente a un formato.
-     */
+    /*
+        Obtiene el exportador correspondiente a un formato.
+    */
     static getExporter(format) {
         const exporter = this.exporters?.[format.toLowerCase()];
 
@@ -35,9 +34,9 @@ class ExportRegistry {
         return exporter;
     }
 
-    /**
-     * Descarga un mapa utilizando el formato solicitado.
-     */
+    /*
+        Descarga un mapa utilizando el formato solicitado.
+    */
     static download(format, mapData, filename) {
         const exporter = this.getExporter(format);
 
@@ -50,9 +49,9 @@ class ExportRegistry {
         return exporter.download(mapData, filename);
     }
 
-    /**
-     * Devuelve los formatos disponibles.
-     */
+    /*
+        Devuelve los formatos disponibles.
+    */
     static getAvailableFormats() {
         return Object.keys(this.exporters ?? {});
     }

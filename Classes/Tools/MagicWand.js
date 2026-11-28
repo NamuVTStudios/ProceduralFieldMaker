@@ -102,14 +102,14 @@ class MagicWand extends Tools {
 
   _commitWorkerFill(context, result) {
     if (!this._isWorkerFillContextCurrent(context)) return false;
-    this._applyWorkerBuffer(context, result.buffer);
+    this._applyWorkerBuffer(context, result.buffer, result.dirtyChunks);
     this._refreshWorkerFill(context.mode, result.dirtyChunks);
     return true;
   }
 
-  _applyWorkerBuffer(context, buffer) {
+  _applyWorkerBuffer(context, buffer, dirtyChunks = []) {
     context.layer.buffer.set(buffer);
-    context.manager.commitChanges({ render: false });
+    context.manager.commitChanges({ render: false, dirtyChunks: new Set(dirtyChunks) });
   }
 
   _runLocalWorkerFallback(context, point) {
@@ -329,7 +329,7 @@ class MagicWand extends Tools {
   }
 
   _rebuildChunkFromKey(renderer, mapData, key) {
-    const [chunkX, chunkY, chunkZ] = key.split(',').map(Number);
+    const [chunkX, chunkY, chunkZ] = key.split(/[, _]/).map(Number);
     renderer.rebuildChunk(mapData, chunkX, chunkY, chunkZ);
   }
 

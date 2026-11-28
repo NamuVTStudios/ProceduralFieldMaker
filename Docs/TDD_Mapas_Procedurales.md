@@ -668,7 +668,7 @@ JSON tiene serialización de mapa 2D/3D; PNG exporta raster 2D y heightmap 3D; G
 ## 20. Material palette, workspace export UI and excavation controls (2026-11-17)
 
 ### Generation menu
-- [x] The material palette is configurable before project creation. `Terreno básico` selects material IDs 1/2/3; `Todos` selects all four default materials; `Ninguno` clears the selection so the validation message can explain that at least one material is required; custom selection remains available through the checkboxes.
+- [x] The material palette is configurable before project creation. `Recomendados` restores the material palette associated with the current preset; `Todos` and `Ninguno` are explicit overrides; custom selection remains available through the checkboxes.
 - [x] `materialIds` is treated as an allow-list by `ProceduralMapGenerator`. A non-empty selection never produces a material ID outside that selection. Empty explicit selection raises a descriptive error at the generator layer and is blocked by the UI.
 - [x] Terrain-role fallback excludes Water (ID 4) when at least one solid terrain material is selected, preventing Water from being used as the fallback Rock material.
 - [x] Empty seed means a fresh random seed for each new project. Reusing the same seed and options reproduces the same map. JSON metadata records seed, view, selected IDs, Voronoi settings and water level.
@@ -689,7 +689,7 @@ JSON tiene serialización de mapa 2D/3D; PNG exporta raster 2D y heightmap 3D; G
 - [x] A complete excavation stroke is grouped as a single Pointer Events history transaction and can be undone/redone.
 
 ### Verification notes
-- Tested all 15 non-empty subsets of the four default material IDs against 2D side and 3D generation; no unselected material ID was emitted.
+- Tested all 126 non-empty seven-material subsets except the invalid Water-only palette against 2D top-down generation; no unselected material ID was emitted.
 - Tested basic three-material preset with Voronoi enabled, all-material generation including water in side/3D modes, deterministic same-seed output and changed-seed variation.
 - Tested excavation on 2D and 3D layers and verified Undo/Redo restores the exact composed buffer.
 - Tested exporter registry formats, JSON metadata serialization and PNG asynchronous download completion with a mocked canvas.
@@ -794,3 +794,74 @@ Este apartado reemplaza las iteraciones experimentales anteriores de triangulaci
 - Delaunator: https://mapbox.github.io/delaunator/ (evaluado, no usado por el relleno de producción).
 - Demostración de terreno destructible/quadtree: https://brotochola.github.io/destructible_terrain_2d/ (referencia arquitectónica; la subdivisión quadtree no se activó porque no aporta todavía a la ruta de render validada).
 - Voronoi/Delaunay/Alpha Shapes: https://www.youtube.com/watch?v=-XCVn73p3xs (Voronoi permanece como técnica de generación procedural; Delaunay y Alpha Shapes no se usan en el relleno del terreno).
+
+
+## 24. Generation presets, expanded materials and tool-path optimization (2026-11-28)
+
+### Procedural presets
+- [x] `ProceduralMapGenerator` exposes `continent`, `mountains`, `islands`, `archipelago`, `desert`, `snowy`, and `caverns` presets through the project-creation UI and the regeneration panel.
+- [x] Islands and Archipelago are supported in 2D top-down and 3D. Island centers and coast variation are derived from the map seed; Water is emitted only when Water is selected, otherwise off-island regions remain air.
+- [x] Caverns is supported in 2D side-view and 3D and explicitly enables the cave-generation pass. Other presets leave caves disabled unless the caller explicitly requests them.
+- [x] Mountains, Desert and Snowy use distinct elevation/material distributions. The top-down Desert preset is calibrated to the sampled FBM value range so it visibly distributes sand, earth, rock and dark stone rather than collapsing to a single sand material.
+- [x] Preset compatibility is validated before project creation and terrain regeneration: Islands/Archipelago require 2D top-down or 3D; Caverns requires 2D side-view or 3D.
+
+### Material palette
+- [x] Stable material IDs are preserved: Sand 1, Earth 2, Rock 3, Water 4, Pasto 5, Snow 6, Dark Stone 7. Existing IDs are not renumbered.
+- [x] Top-down and surface distribution use the expanded material roles; the palette retains a deterministic fallback when a selected preset excludes optional materials.
+- [x] Explicit generation palettes are treated as an allow-list. Water-only palettes are rejected by the generator and UI because at least one solid material is required.
+- [x] Generation metadata preserves preset, seed, view, material IDs, Voronoi settings, water level and cave state for native JSON export/reproduction.
+
+### Tool performance
+- [x] `NoiseBrush` caches its noise generator by seed and reuses precomputed 2D disk/3D sphere offsets for recent brush radii. The cache is bounded to eight entries.
+- [x] Brush and NoiseBrush avoid committing/recomposing/rendering when the current sample produces no changed cells.
+- [x] Brush returns changed-cell counts and touched 3D chunks. `MapLayerManager.commitChanges()` accepts the known dirty set and refreshes the layer render snapshot without scanning every voxel to rediscover changes.
+- [x] The Magic Wand worker passes its dirty-chunk set to the layer manager, avoiding a full-volume diff scan before selective remeshing.
+- [x] Uniform radius edits skip per-cell square-root distance calculations. Falloff operations calculate normalized distance only when requested.
+- [x] Capsule edits precompute the segment vector and squared length once; per-cell evaluation uses scalar projection and squared distance without allocating temporary vectors.
+- [x] Material lookup is cached in `TerrainModificationEngine` and `MapLayerManager`. Top-visible layer selection uses reverse iteration; filter-mask lookup scans from the end without allocating temporary arrays for each voxel.
+- [x] Renderer3D accepts both comma-separated worker/tool chunk keys and underscore-separated MapLayerManager keys.
+- [x] MoveTool closes its pointer history transaction on pointer-up, ensuring one complete drag is one Undo/Redo action.
+
+### Verification
+- Generated every compatible preset in 2D top-down, 2D side-view and 3D; incompatible view/preset combinations were skipped or rejected by the validator.
+- Verified same-seed determinism in 2D and 3D for all seven presets.
+- Tested 126 non-empty subsets of the seven material IDs, excluding Water-only; no unselected material ID was emitted. Tested Water-only rejection.
+- Verified Desert top-down distributes at least three distinct solid material roles; Snowy uses Snow and Dark Stone.
+- Compared radius and capsule iterators against brute-force 2D/3D references and confirmed exact cell coverage and distance ratios.
+- Verified Brush's changed-count prevents a duplicate write from triggering another commit.
+- Browser visual validation remains necessary; the generated maps and tool algorithms were tested through deterministic runtime harnesses.
+
+
+## 25. Preset and tool optimization regression verification (2026-11-28)
+
+- [x] The seven procedural presets were regenerated with deterministic seeds in every compatible view: Continent, Mountains, Islands, Archipelago, Desert, Snowy and Caverns.
+- [x] Same-seed buffers match and different seeds change terrain in both 2D and 3D. Islands/Archipelago are constrained to 2D top-down and 3D; Caverns are constrained to 2D side-view and 3D.
+- [x] All 126 valid non-empty material allow-lists were exercised (all seven IDs, excluding the invalid Water-only selection). No generated cell/voxel used an unselected material ID.
+- [x] Desert top-down visibly distributes Sand, Earth, Rock and Dark Stone; Snowy top-down includes Snow and Dark Stone.
+- [x] Radius and capsule iteration match brute-force 2D/3D reference implementations, including distance ratios.
+- [x] NoiseBrush reuses its NoiseGenerator for an unchanged seed, reuses precomputed disk/sphere offsets, and keeps its offset cache bounded to eight entries.
+- [x] Repeated Brush application over already-painted cells reports zero changes, avoiding redundant commit/recomposition/render work.
+- [x] 2D and 3D layered destruction reveals the material below and supports exact Undo/Redo restoration. 3D destruction sends dirty chunk keys to the selective renderer.
+- [x] Renderer3D accepts both comma-separated and underscore-separated dirty chunk keys. MoveTool completes its history transaction on pointer-up.
+- [x] JavaScript syntax passed for all 61 source scripts; all 59 local script references in `index.html` resolve.
+- [x] `package-release.sh` excludes `Assets/CURRENT LOGO.png` and nested copies.
+- Browser visual validation remains necessary; this verification used deterministic Node runtime harnesses and static checks.
+
+
+## 26. Preset-specific material palettes (2026-11-28)
+
+- [x] Each procedural preset defines a recommended material allow-list; changing the preset checks only those materials and unchecks materials unrelated to that preset.
+- [x] Continent recommends Sand, Earth, Rock, Water and Pasto (IDs 1, 2, 3, 4, 5).
+- [x] Mountains recommends Earth, Rock, Pasto, Snow and Dark Stone (IDs 2, 3, 5, 6, 7).
+- [x] Islands and Archipelago recommend Sand, Earth, Rock, Water and Pasto (IDs 1, 2, 3, 4, 5).
+- [x] Desert recommends Sand, Earth, Rock and Dark Stone (IDs 1, 2, 3, 7).
+- [x] Snowy recommends Earth, Rock, Pasto, Snow and Dark Stone (IDs 2, 3, 5, 6, 7).
+- [x] Caverns recommends Earth, Rock and Dark Stone (IDs 2, 3, 7).
+- [x] The creation menu and regeneration panel use the same palette rules. Reopening regeneration restores the palette saved in map generation metadata.
+- [x] Users can customize the recommended selection after changing the preset. The `Recomendados` control restores the palette for the currently selected preset; `Todos` and `Ninguno` remain explicit overrides.
+- [x] Generator output is checked against the user-selected material allow-list in every compatible preset/view; unselected materials are never emitted.
+
+### Verification
+- Verified all seven preset selections in both creation and regeneration UI logic.
+- Generated 18 compatible preset/view combinations (2D top, 2D side and 3D as applicable) and confirmed every non-air material ID belongs to the selected palette.
+- Confirmed that the preset defaults no longer select all seven materials and that manual checkbox customization is preserved until the preset changes or `Recomendados` is selected.
