@@ -60,8 +60,8 @@ El editor incorpora un historial de operaciones reversible compartido por los mo
 
 ### Sub-módulo: Herramientas Estilo "Photoshop" (Manipulación de Capas y Datos)
 
-- **Gestor de Capas (Channel/Layer Manager):** permite aislar la computación del mapa en diferentes niveles apilables, hasta un máximo de **20 capas por proyecto** (ej: Capa Base de Terreno, Capa de Cuevas, Capa de Minerales). El diseñador puede mezclar capas usando operaciones de fusión (Multiply, Add, Subtract).
-- **Tampón de Clonación (Clone Stamp, solo 2D):** funciona igual que en Photoshop. El usuario fija un punto de origen y luego pinta en otra zona, copiando el contenido de la región de origen con el mismo desplazamiento relativo.
+- **Gestor de Capas (Channel/Layer Manager):** permite aislar la computación del mapa en diferentes niveles apilables, hasta un máximo de **20 capas por proyecto** (ej: Capa Base de Terreno, Capa de Cuevas, Capa de Minerales). El diseñador puede mezclar capas usando operaciones de fusión (Multiply, Add, Subtract), seleccionar varias capas y duplicarlas con buffers y máscaras independientes. Al cambiar entre materiales de pintura, el programa reactiva la capa existente de ese material en lugar de crear capas repetidas automáticamente.
+- **Tampón de Clonación (Clone Stamp, 2D/3D):** el usuario fija un punto de origen con Alt + clic y luego arrastra para copiar el contenido de la capa activa, conservando el desplazamiento relativo entre el origen y el destino. La muestra se captura al elegir el origen para evitar contaminación cuando las regiones se superponen.
 - **Filtros de Suavizado y Contraste Topográfico:** herramientas globales de un solo clic para alterar la matriz de datos:
   - **Filtro Desenfocar (Blur/Gaussian):** suaviza los bordes abruptos del terreno esculpido a mano.
   - **Filtro Umbral (Threshold):** convierte gradientes suaves en acantilados escarpados de forma binaria, dejando únicamente dos estados (sólido y vacío), igual que el filtro de umbral de un editor de imágenes.

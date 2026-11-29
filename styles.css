@@ -1484,7 +1484,8 @@ button {
 }
 
 .ui-layer-select-all,
-.ui-layer-select-one {
+.ui-layer-select-one,
+.ui-layer-duplicate {
     min-height: 27px;
     padding: 0 7px;
     font-size: 10px;

@@ -3,7 +3,6 @@
     Exporta mapas 2D y 3D al formato JSON.
 */
 class JSONExporter {
-
     /*
         Convierte los datos del mapa en un objeto exportable.
     */
@@ -11,7 +10,6 @@ class JSONExporter {
         if (!mapData) {
             throw new TypeError("No hay datos de mapa para exportar.");
         }
-
         // Exportación de mapas 2D.
         if (mapData.cells) {
             return {
@@ -30,7 +28,6 @@ class JSONExporter {
                 cells: Array.from(mapData.cells)
             };
         }
-
         // Exportación de mapas 3D.
         if (mapData.voxels) {
             return {
@@ -50,7 +47,6 @@ class JSONExporter {
                 voxels: Array.from(mapData.voxels)
             };
         }
-
         throw new TypeError("Tipo de mapa no compatible.");
     }
 
@@ -59,23 +55,14 @@ class JSONExporter {
     */
     static download(mapData, filename = "procedural-map.json") {
         const exportData = this.serialize(mapData);
-
         const json = JSON.stringify(exportData, null, 2);
-
-        const blob = new Blob(
-            [json],
-            { type: "application/json" }
-        );
-
+        const blob = new Blob([json], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-
         link.href = url;
         link.download = filename;
-
         document.body.appendChild(link);
         link.click();
-
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }

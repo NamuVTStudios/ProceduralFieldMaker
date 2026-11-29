@@ -1,7 +1,7 @@
 class BrushSettings extends ToolSettingsWindow {
-  constructor(appManager, tool) {
-    super(appManager, tool, 'Configuración del pincel', [
-      { property: 'radius', label: 'Radio', type: 'range', min: 1, max: 24, step: 1 },
-    ]);
-  }
+    constructor(appManager, tool) {
+        super(appManager, tool, 'Configuración del pincel', [
+            { property: 'radius', label: 'Radio', type: 'range', min: 1, max: 24, step: 1 },
+        ]);
+    }
 }

@@ -19,10 +19,10 @@ ProceduralFieldMaker/
 │   ├── Export/                 # (new) ExportRegistry + individual exporters
 │   │   ├── Exporters/
 │   │   │   ├── GLBExporter.js
-│   │   │   ├── GodotExporter.js
+│   │   │   └── GodotExporter.js
 │   │   │   ├── JSONExporter.js
 │   │   │   ├── PNGExporter.js
-│   │   │   └── UnityExporter.js
+│   │   │   ├── UnityExporter.js
 │   │   └── ExportRegistry.js
 │   ├── Managers/
 │   │   ├── AppManager.js
@@ -89,12 +89,14 @@ ProceduralFieldMaker/
 - **3D navigation:** edit with the left mouse button; orbit with the right button while dragging; pan with the middle button while dragging; zoom with the mouse wheel. Use the camera button or `Tab` to switch between orbit and fly cameras.
 - **Materials:** choose a material from the top toolbar selector or click one of its color swatches. The built-in palette includes Sand, Earth, Rock, Water, Pasto (grass), Snow and Dark Stone. The selection is applied to the active tool when that tool supports a material target.
 - **Layers:** use the right-side Layers panel to add/select/rename/delete/reorder layers, toggle visibility, and adjust opacity or blend mode. Select multiple layers with the row checkboxes, Ctrl/Cmd-click to add/remove a layer, or Shift-click to select a range. Use the `Mover` tool and drag on the canvas to translate the content of every selected layer (including its filter masks); this moves pixels/voxels, not the camera. `Todas` selects every layer and `Una` returns to the active layer only.
+- **Duplicate layers:** select one or more rows in the Layers panel and click `Duplicar`. Each copy is inserted directly above its source, gets an independent pixel/voxel buffer and independent filter-mask buffers, and is selected for immediate editing. Undo/Redo restores the layer stack.
 - **Procedural presets:** the creation menu offers Continent, Mountains, Islands, Archipelago, Desert, Snowy and Caverns. Every preset preselects a focused material palette: Continent (Sand, Earth, Rock, Water, Pasto); Mountains (Earth, Rock, Pasto, Snow, Dark Stone); Islands/Archipelago (Sand, Earth, Rock, Water, Pasto); Desert (Sand, Earth, Rock, Dark Stone); Snowy (Earth, Rock, Pasto, Snow, Dark Stone); Caverns (Earth, Rock, Dark Stone). Changing the preset reapplies its recommended palette exactly; after that, users can customize individual checkboxes. The Recomendados button restores the current preset palette, while Todos and Ninguno remain explicit overrides. Islands/Archipelago support 2D top-down and 3D; Caverns support 2D side-view and 3D. At least one solid material must be selected; Water alone is not a terrain palette.
 - **Hybrid 2D terrain:** the cell grid remains authoritative. Marching Squares extracts per-material contours and radial/Ramer-Douglas-Peucker simplification prepares compact boundary data. The production fill mesh is generated from exact horizontal material runs merged vertically into rectangles; each rectangle is split into two triangles. Because every rectangle contains one material only, the rendered triangles cannot bridge air gaps, craters, holes or another material. Maps above 262,144 cells or with more than 60,000 mesh rectangles use the direct grid renderer for responsiveness. Experimental Delaunay/alpha, Earcut and quadtree code is not loaded into the production renderer because it is unnecessary for a canonical grid and previously permitted oversized triangles at complex boundaries. 3D remains voxel/chunk based; Marching Cubes is not included.
 - **Moving layers:** non-empty pixels/voxels moved outside the visible canvas are retained as sparse overflow and can be moved back; Undo/Redo includes off-canvas content.
 - **Destructible terrain:** `Excavar` is a continuous manual brush. `Explosión` creates a crater at the clicked location; its settings control radius, energy and falloff. `Taladro` creates a tunnel between pointer-down and pointer-up positions by dragging. These tools use material hardness/destructibility and support Undo/Redo. Game systems can call `app.appManager.explodeTerrain(center, options)`, `applyProjectileImpact(center, options)`, or `drillTerrain(start, end, options)`.
 - **Brand assets:** `Assets/ProceduralFieldMaker.svg` / `.png` are the square app icon; `Assets/ProceduralFieldMaker_Logo.svg` / `.png` are the horizontal wordmark.
 - **Tool settings:** select a tool in the top toolbar; its settings window opens on the left.
+- **Clone Stamp:** activate `Clonar`, hold `Alt` and left-click the source area, then release `Alt` and left-click-drag over the destination. The source is sampled from the active layer when Alt-click is performed; the immutable sample is used for the whole stroke, so overlapping source/destination areas do not smear. The source follows the stroke by its relative offset. In 3D, the brush samples and paints a spherical volume. Alt-click again to choose another source. The navigation guide shows the current source coordinates and the controls.
 
 ---
 
@@ -158,9 +160,9 @@ This is the one concrete fix needed — the current files mix conventions (`appo
 **camelCase.**
 ```js
 class Brush extends AppObject {
-  onUpdate(deltaTime) {
-    const brushRadius = this.getRadius();
-  }
+    onUpdate(deltaTime) {
+        const brushRadius = this.getRadius();
+    }
 }
 ```
 
@@ -168,8 +170,8 @@ class Brush extends AppObject {
 Prefix with an underscore. There's no true "private" in plain JS classes without `#`, so the underscore is a convention signaling "internal use, don't call from outside."
 ```js
 class App {
-  _setupCanvas() { }
-  _bindGlobalEvents() { }
+    _setupCanvas() { }
+    _bindGlobalEvents() { }
 }
 ```
 (`#truePrivateField` syntax is also valid JS and gives real privacy, but underscore-prefix is simpler to read across a team and is fine for this project's scale.)
@@ -285,23 +287,17 @@ Terrain destruction is available to gameplay code through `app.appManager` after
 ```js
 // Radial explosion: sphere in 3D, circle in 2D.
 app.appManager.explodeTerrain({ x: 32, y: 12, z: 32 }, {
-  radius: 7,
-  energy: 14,
-  falloff: 0.6,
+    radius: 7,
+    energy: 14,
+    falloff: 0.6,
 });
-
 // Projectile or rigid-body contact.
 app.appManager.applyProjectileImpact({ x: 28, y: 10, z: 30 }, {
-  radius: 2.5,
-  energy: 9,
+    radius: 2.5,
+    energy: 9,
 });
-
 // Drill, beam, or tunnel along a segment.
-app.appManager.drillTerrain(
-  { x: 4, y: 10, z: 18 },
-  { x: 52, y: 10, z: 18 },
-  { radius: 1.5, energy: 12 },
-);
+app.appManager.drillTerrain({ x: 4, y: 10, z: 18 }, { x: 52, y: 10, z: 18 }, { radius: 1.5, energy: 12 });
 ```
 
 These calls are intended to be triggered by a game's projectile, explosion, or collision callbacks. They provide voxel/cell terrain removal; a separate physics system is required for falling debris, rigid-body chunks, or dynamic object simulation. The manual **Excavar** tool remains available in the editor.

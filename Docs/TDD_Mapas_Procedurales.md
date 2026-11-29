@@ -47,41 +47,38 @@ Toda la aplicación se organiza alrededor de estas dos piezas centrales:
 
 ```js
 class AppObject {
-  constructor(appManager) {
-    this.appManager = appManager;
-    this.active = true;
-  }
-  onInit() {}
-  onUpdate(dt) {}
-  onDestroy() {}
-}
-
-class AppManager {
-  constructor() {
-    this.objects = [];
-    this.mode = '2d'; // '2d' | '3d'
-    this.mapData = null;
-    this.generator = null;
-    this.destructionEngine = null; // TerrainModificationEngine
-    this.exportRegistry = null;
-  }
-
-  register(appObject) {
-    this.objects.push(appObject);
-    appObject.onInit();
-    return appObject;
-  }
-
-  unregister(appObject) {
-    appObject.onDestroy();
-    this.objects = this.objects.filter(o => o !== appObject);
-  }
-
-  update(dt) {
-    for (const obj of this.objects) {
-      if (obj.active) obj.onUpdate(dt);
+    constructor(appManager) {
+        this.appManager = appManager;
+        this.active = true;
     }
-  }
+    onInit() { }
+    onUpdate(dt) { }
+    onDestroy() { }
+}
+class AppManager {
+    constructor() {
+        this.objects = [];
+        this.mode = '2d'; // '2d' | '3d'
+        this.mapData = null;
+        this.generator = null;
+        this.destructionEngine = null; // TerrainModificationEngine
+        this.exportRegistry = null;
+    }
+    register(appObject) {
+        this.objects.push(appObject);
+        appObject.onInit();
+        return appObject;
+    }
+    unregister(appObject) {
+        appObject.onDestroy();
+        this.objects = this.objects.filter(o => o !== appObject);
+    }
+    update(dt) {
+        for (const obj of this.objects) {
+            if (obj.active)
+                obj.onUpdate(dt);
+        }
+    }
 }
 ```
 
@@ -124,14 +121,14 @@ Ambos son `AppObject` registrados por `Renderer2D`/`Renderer3D` según el modo a
 
 ```js
 class CameraController2D extends AppObject {
-  onZoom(delta, cursorX, cursorY) {
-    const zoomFactor = delta > 0 ? 0.9 : 1.1;
-    const worldPosBeforeZoom = this.screenToWorld(cursorX, cursorY);
-    this.zoomLevel *= zoomFactor;
-    const worldPosAfterZoom = this.screenToWorld(cursorX, cursorY);
-    this.offsetX += (worldPosBeforeZoom.x - worldPosAfterZoom.x);
-    this.offsetY += (worldPosBeforeZoom.y - worldPosAfterZoom.y);
-  }
+    onZoom(delta, cursorX, cursorY) {
+        const zoomFactor = delta > 0 ? 0.9 : 1.1;
+        const worldPosBeforeZoom = this.screenToWorld(cursorX, cursorY);
+        this.zoomLevel *= zoomFactor;
+        const worldPosAfterZoom = this.screenToWorld(cursorX, cursorY);
+        this.offsetX += (worldPosBeforeZoom.x - worldPosAfterZoom.x);
+        this.offsetY += (worldPosBeforeZoom.y - worldPosAfterZoom.y);
+    }
 }
 ```
 
@@ -141,14 +138,16 @@ class CameraController2D extends AppObject {
 
 ```js
 class CameraController3D extends AppObject {
-  constructor(appManager) {
-    super(appManager);
-    this.mode = 'orbit'; // 'orbit' | 'flythrough'
-  }
-  onUpdate(dt) {
-    if (this.mode === 'orbit') this._updateOrbit(dt);
-    else this._updateFlythrough(dt);
-  }
+    constructor(appManager) {
+        super(appManager);
+        this.mode = 'orbit'; // 'orbit' | 'flythrough'
+    }
+    onUpdate(dt) {
+        if (this.mode === 'orbit')
+            this._updateOrbit(dt);
+        else
+            this._updateFlythrough(dt);
+    }
 }
 ```
 
@@ -222,11 +221,11 @@ El usuario siempre ve/edita el seed como string; internamente, `seedHash = hashS
 ```js
 // utils.js — hash determinístico string -> entero de 32 bits
 function hashSeedToInt(seedString) {
-  let hash = 0;
-  for (let i = 0; i < seedString.length; i++) {
-    hash = (Math.imul(31, hash) + seedString.charCodeAt(i)) | 0;
-  }
-  return hash >>> 0;
+    let hash = 0;
+    for (let i = 0; i < seedString.length; i++) {
+        hash = (Math.imul(31, hash) + seedString.charCodeAt(i)) | 0;
+    }
+    return hash >>> 0;
 }
 ```
 
@@ -250,12 +249,14 @@ Tras cada mutación, el motor devuelve la región afectada (dirty rect en 2D, co
 ```js
 // TerrainModificationEngine.js
 function tryDestroyCell(mapData, index, impactEnergy) {
-  const materialId = mapData.cells[index] ?? mapData.voxels[index];
-  const material = mapData.materials.find(m => m.id === materialId);
-  if (!material || !material.destructible) return false;
-  if (impactEnergy < material.hardness) return false; // Roca resiste impactos débiles
-  setCellOrVoxel(mapData, index, AIR_MATERIAL_ID);
-  return true;
+    const materialId = mapData.cells[index] ?? mapData.voxels[index];
+    const material = mapData.materials.find(m => m.id === materialId);
+    if (!material || !material.destructible)
+        return false;
+    if (impactEnergy < material.hardness)
+        return false; // Roca resiste impactos débiles
+    setCellOrVoxel(mapData, index, AIR_MATERIAL_ID);
+    return true;
 }
 ```
 
@@ -284,10 +285,10 @@ Donde `⊕` representa una operación lógica o matemática parametrizada por el
 ```js
 // Pseudo-lógica en ThresholdFilter.js
 function applyThreshold(mapData2D, thresholdValue, solidMaterialId) {
-  for (let i = 0; i < mapData2D.cells.length; i++) {
-    const materialWeight = getMaterialWeight(mapData2D.cells[i]); // ej. hardness o densidad
-    mapData2D.cells[i] = materialWeight >= thresholdValue ? solidMaterialId : AIR_MATERIAL_ID;
-  }
+    for (let i = 0; i < mapData2D.cells.length; i++) {
+        const materialWeight = getMaterialWeight(mapData2D.cells[i]); // ej. hardness o densidad
+        mapData2D.cells[i] = materialWeight >= thresholdValue ? solidMaterialId : AIR_MATERIAL_ID;
+    }
 }
 ```
 
@@ -300,12 +301,12 @@ Aplica sobre todo el buffer activo (o la selección de Varita Mágica, si hay un
 ```js
 // Pseudo-lógica en NoiseBrush.js
 function onPointerMove(event) {
-  const pressure = event.pressure > 0 ? event.pressure : DEFAULT_PRESSURE_FALLBACK; // ej. 0.5
-  const modulatedAmplitude = baseAmplitude * pressure;
-  const noiseVal = NoiseGenerator.evaluate(x * freq, y * freq, z * freq) * modulatedAmplitude;
-  if (noiseVal > umbralResistencia) {
-    cells[index] = materialSelected;
-  }
+    const pressure = event.pressure > 0 ? event.pressure : DEFAULT_PRESSURE_FALLBACK; // ej. 0.5
+    const modulatedAmplitude = baseAmplitude * pressure;
+    const noiseVal = NoiseGenerator.evaluate(x * freq, y * freq, z * freq) * modulatedAmplitude;
+    if (noiseVal > umbralResistencia) {
+        cells[index] = materialSelected;
+    }
 }
 ```
 
@@ -316,8 +317,8 @@ Dado que `MapData3D` almacena los datos en un buffer plano unidimensional de tip
 ```js
 // Ejemplo matemático de SDF para una esfera en 3D — PrimitiveGenerator.js
 function sdfEsfera(x, y, z, cx, cy, cz, radio) {
-  let dx = x - cx, dy = y - cy, dz = z - cz;
-  return Math.sqrt(dx*dx + dy*dy + dz*dz) - radio;
+    let dx = x - cx, dy = y - cy, dz = z - cz;
+    return Math.sqrt(dx * dx + dy * dy + dz * dz) - radio;
 }
 // Si sdfEsfera <= 0, la coordenada está DENTRO de la figura y se inyecta en el Uint8Array
 ```
@@ -329,14 +330,14 @@ Las operaciones booleanas de modelado estructural se resuelven mediante lógica 
 ```js
 // Lógica interna de BooleanProcessor.js ejecutada en Web Worker
 for (let i = 0; i < localBoundingBox.length; i++) {
-  let index = localBoundingBox[i];
-  let esPrimitiva = primitivaBuffer[index] > 0;
-
-  if (operacion === 'DIFFERENCE' && esPrimitiva) {
-    cells[index] = 0; // Se vuelve Aire/Vacío (excavación geométrica)
-  } else if (operacion === 'UNION' && esPrimitiva) {
-    cells[index] = primitivaMaterialId; // Absorción de masa
-  }
+    let index = localBoundingBox[i];
+    let esPrimitiva = primitivaBuffer[index] > 0;
+    if (operacion === 'DIFFERENCE' && esPrimitiva) {
+        cells[index] = 0; // Se vuelve Aire/Vacío (excavación geométrica)
+    }
+    else if (operacion === 'UNION' && esPrimitiva) {
+        cells[index] = primitivaMaterialId; // Absorción de masa
+    }
 }
 ```
 
@@ -346,31 +347,20 @@ La operación `INTERSECT` conserva únicamente las celdas donde el mapa y la pri
 
 La herramienta **Curve Extrude** (única herramienta de extrusión del proyecto) calcula una secuencia de matrices de transformación (Posición, Rotación, Escala) a lo largo de la curva generada en `BezierPath3D.js`. A medida que avanza el cálculo en el sub-hilo, se marcan todos los bloques colindantes como regiones modificadas, y al finalizar se aplican al buffer de una sola pasada. La extrusión puede vaciar o rellenar el terreno a su paso.
 
-### 6.7 Tampón de Clonación Procedural (Clone Stamp, 2D)
+### 6.7 Tampón de Clonación Procedural (Clone Stamp, 2D/3D)
 
-Funciona como el Clone Stamp de Photoshop: el usuario marca un punto de origen (Alt+click) y luego pinta en otra zona, copiando el contenido de la región de origen desplazada según el offset entre origen y destino. Se clona el `materialId` byte a byte del `MapData2D.cells`, no una textura renderizada.
+El usuario activa **Clonar**, marca un punto de origen con Alt + clic sobre la capa activa y luego realiza clic + arrastre en el destino. La herramienta copia los IDs desde una instantánea inmutable del buffer de la capa activa, aplicando el desplazamiento relativo entre el origen y el inicio del trazo. En 2D utiliza un disco; en 3D utiliza una esfera. La instantánea evita contaminación cuando origen y destino se superponen. Alt + clic vuelve a fijar el origen. Cada trazo se registra como una única acción de historial. La guía de navegación muestra cómo usar la herramienta y las coordenadas del origen seleccionado.
 
-```js
-// Pseudo-lógica en TerrainModificationEngine.js
-function applyCloneStamp(mapData2D, sourceX, sourceY, targetX, targetY, radius) {
-  const offsetX = targetX - sourceX;
-  const offsetY = targetY - sourceY;
-  for (let dy = -radius; dy <= radius; dy++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      if (dx * dx + dy * dy > radius * radius) continue;
-      const srcMaterial = getCell2D(mapData2D, sourceX + dx, sourceY + dy);
-      setCell2D(mapData2D, targetX + dx, targetY + dy, srcMaterial);
-    }
-  }
-}
-```
+**Secuencia de uso:** activar `Clonar` → mantener `Alt` y hacer clic sobre el origen → soltar `Alt` → hacer clic y arrastrar sobre el destino. La barra de ayuda muestra las coordenadas del origen. No se requiere un modo separado para 2D o 3D. 
 
-- Exclusivo de modo 2D.
-- El offset origen→destino se recalcula si el usuario vuelve a fijar un nuevo punto de origen (comportamiento estándar de Photoshop).
+- Compatible con los modos 2D y 3D.
+- El offset origen→destino se recalcula si el usuario vuelve a fijar un nuevo punto de origen.
 
 ### 6.8 Sistema de Capas (MapLayerManager)
 
 `MapLayerManager` administra hasta **20 capas máximo por proyecto**, tanto en modo 2D como 3D. Cada capa es un buffer independiente y completo del mismo tamaño que el mapa activo:
+`MapLayerManager` permite duplicar una capa o todas las capas seleccionadas. La duplicación crea IDs nuevos, copia buffers y máscaras de forma independiente, conserva metadatos y coloca cada copia inmediatamente por encima de su capa de origen. La operación completa se registra en el historial. La selección de materiales reutiliza la capa asociada al material existente (por ejemplo, volver a Roca reactiva la capa Roca en vez de crear Roca 2 o Roca 3), mientras que el usuario todavía puede crear capas de pintura normales desde el panel.
+
 
 ```js
 /**

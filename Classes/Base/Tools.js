@@ -22,14 +22,11 @@ class Tools extends AppObject {
         this.gizmoRotation = { x: 0, y: 0, z: 0 };
         this.gizmoScale = { x: 1, y: 1, z: 1 };
     }
-
     // ---------------------------------------------------------------------
     // Ciclo de Vida y Ganchos de Activación de Herramientas
     // ---------------------------------------------------------------------
-
     /* Disparado por el ToolsManager al activar la herramienta en la UI. */
     onActivate() { }
-
     /* Disparado por el ToolsManager al conmutar a otra herramienta. */
     onDeactivate() {
         this.onPointerUp(null, null);
@@ -42,23 +39,19 @@ class Tools extends AppObject {
     applyTool(targetX, targetY, targetZ = 0) {
         // Las herramientas concretas implementan la operación.
     }
-
     getEditableMapData() {
         return this.getMapLayerManager()?.getEditableMapData() || this.getMapData();
     }
-
     prepareMaterialLayer(materialId) {
         const manager = this.getMapLayerManager();
         const layer = manager?.ensureMaterialLayer(materialId);
         return Boolean(layer);
     }
-
     commitToolChanges(render = true, dirtyChunks = null) {
         const manager = this.getMapLayerManager();
         if (manager?.commitChanges) return manager.commitChanges({ render, dirtyChunks });
         return render ? this.requestFullRender() : true;
     }
-
     beginToolStroke(label = 'Trazo de herramienta') {
         if (this._toolStrokeTransactionOpen) return false;
         const manager = this.getMapLayerManager();
@@ -67,19 +60,16 @@ class Tools extends AppObject {
         this._toolStrokeTransactionOpen = true;
         return true;
     }
-
     endToolStroke() {
         if (!this._toolStrokeTransactionOpen) return false;
         this._toolStrokeTransactionOpen = false;
         return this.getMapLayerManager()?.endHistoryTransaction() ?? false;
     }
-
     cancelToolStroke() {
         if (!this._toolStrokeTransactionOpen) return false;
         this._toolStrokeTransactionOpen = false;
         return this.getMapLayerManager()?.cancelHistoryTransaction() ?? false;
     }
-
     // ---------------------------------------------------------------------
     // Sub-módulo: Funciones de Control y Transformación de Gizmos 3D
     // ---------------------------------------------------------------------
@@ -110,11 +100,9 @@ class Tools extends AppObject {
         this.gizmoScale.y = sy;
         this.gizmoScale.z = sz;
     }
-
     // ---------------------------------------------------------------------
     // Utilidades Transversales de Entrada de Puntero (Pointer Events)
     // ---------------------------------------------------------------------
-
     /**
         Resuelve los datos de presión del lápiz táctil o ratón (TDD 6.3).
         @param {PointerEvent} event
@@ -124,7 +112,6 @@ class Tools extends AppObject {
         const rawPressure = event?.pressure ?? 0;
         return this._evaluatePressureFallback(rawPressure);
     }
-
     /** @private */
     _evaluatePressureFallback(pressure) {
         const hasNoPressure = !Number.isFinite(pressure) || pressure <= 0 || pressure === 0.5;

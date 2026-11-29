@@ -3,37 +3,30 @@ class App {
         this._checkLibraries();
         this._initializeApplication();
     }
-
     _initializeApplication() {
         this.appManager = new AppManager();
         //Temporal
-        window.appManager = this.appManager; 
-        
+        window.appManager = this.appManager;
         this._initializeWorkspace();
         this._activateApplication();
     }
-
     _activateApplication() {
         this._initializeInterface();
         this._bindGlobalEvents();
         this._startLoop();
     }
-
     _initializeWorkspace() {
         this._setupCanvas();
         this._registerDefaultTools();
         this._registerDefaultWindows();
     }
-
     _initializeInterface() {
         this.appManager.ui = new UI(this.appManager);
     }
-
     _setupCanvas() {
         this.container = document.body; // or a specific div
         this.appManager.setContainer(this.container);
     }
-
     _registerDefaultTools() {
         const tm = this.appManager.toolsManager;
         tm.register(new Brush(this.appManager));
@@ -45,7 +38,6 @@ class App {
         tm.register(new TerrainBlastTool(this.appManager));
         tm.register(new TerrainDrillTool(this.appManager));
     }
-
     _registerDefaultWindows() {
         const wm = this.appManager.windowsManager;
         this._registerToolSettingsWindow(wm, 'Brush', BrushSettings);
@@ -56,14 +48,12 @@ class App {
         this._registerToolSettingsWindow(wm, 'TerrainBlastTool', TerrainBlastSettings);
         this._registerToolSettingsWindow(wm, 'TerrainDrillTool', TerrainDrillSettings);
     }
-
     _registerToolSettingsWindow(manager, toolName, WindowType) {
         const tool = this.appManager.toolsManager.getTool(toolName);
         if (!tool) return null;
         const settingsWindow = new WindowType(this.appManager, tool);
         return manager.register(settingsWindow, tool);
     }
-
     _bindGlobalEvents() {
         window.addEventListener('resize', () => this.appManager.onResize());
         document.addEventListener('visibilitychange', () => {
@@ -71,7 +61,6 @@ class App {
         });
         document.addEventListener('keydown', event => this._handleHistoryShortcut(event));
     }
-
     _handleHistoryShortcut(event) {
         if (!this._isHistoryShortcut(event)) return;
         const key = event.key.toLowerCase();
@@ -82,7 +71,6 @@ class App {
         }
         this.appManager.undo();
     }
-
     _isHistoryShortcut(event) {
         if (!event.ctrlKey && !event.metaKey) return false;
         const key = event.key.toLowerCase();
@@ -90,12 +78,10 @@ class App {
         if (this._isEditableTarget(event.target)) return false;
         return key !== 'y' || !event.shiftKey;
     }
-
     _isEditableTarget(target) {
         const tagName = target?.tagName?.toLowerCase();
         return ['input', 'textarea', 'select'].includes(tagName) || Boolean(target?.isContentEditable);
     }
-
     _startLoop() {
         let last = performance.now();
         const tick = (now) => {
@@ -106,7 +92,6 @@ class App {
         };
         requestAnimationFrame(tick);
     }
-
     _checkLibraries() {
         const required = { PIXI: window.PIXI, BABYLON: window.BABYLON };
         const missing = Object.entries(required).filter(([, lib]) => !lib).map(([name]) => name);
